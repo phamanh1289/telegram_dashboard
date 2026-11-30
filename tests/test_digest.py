@@ -14,7 +14,7 @@ from telegram_dashboard.telegram.digest import DigestService, _people, parse_res
 from telegram_dashboard.telegram.models_digest import DigestRequest
 
 AI = dict(ai_agent_command="cat", ai_model="", ai_effort="")
-T0 = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)
+T0 = (datetime.now(UTC) - timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)  # recent: CARRY_DAYS
 
 
 def at(chat: str, mid: int, text: str, minutes: int, sender: str = "7") -> StoredMessage:
@@ -297,7 +297,7 @@ async def test_prompt_keeps_data_block_closed_and_vn_time(dg):
     await svc.run(req())
     sent = provider.calls[0]
     assert sent.count("</messages>") == 1  # only our own closing tag
-    assert '"at": "30/10 16:00"' in sent  # 09:00 UTC shown in Vietnam time
+    assert f'"at": "{T0:%d/%m} 16:00"' in sent  # 09:00 UTC shown in Vietnam time
 
 
 async def test_ignored_senders_left_out(dg):
