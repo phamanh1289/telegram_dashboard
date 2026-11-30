@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from ..errors import ApiError
 from ..models import StoredMessage
+from ..telegram.qa import codes as qa_codes
 from .common import _TASK_DONE, _dt, _row_to_message, _rule_matches, now_ts
 from .threads import _code_roots, _mark_qa, _qa_text, _session_answers, _session_qa, _tags_under
 
@@ -152,6 +153,18 @@ class Tasks:
     def open_task_by_qa(self, code: str) -> str | None:
         """The newest session not Done holding a message of that Q&A thread."""
         return self._open_task(c_where="t.id IN (SELECT task_id FROM task_refs WHERE qa=?)", arg=code)
+
+    def qa_questions(self, chat_id: str, codes: set[str], skip: int) -> list[StoredMessage]:
+        """Per Q&A code, the first kept message of the group naming it (the thread's question), `skip` (the tag naming
+        it) left out: a code no other message names has no thread."""
+        out = []
+        with self._conn() as c:
+            for code in sorted(codes):
+                rows = c.execute("SELECT * FROM messages WHERE chat_id=? AND deleted=0 AND message_id<>? "
+                                 "AND text LIKE ? ORDER BY message_id", (chat_id, skip, f"%{code}%"))  # fmt: skip
+                if first := next((r for r in rows if code in qa_codes(r["text"])), None):  # #QA12 is not #QA123
+                    out.append(_row_to_message(first))
+        return out
 
     def _open_task(self, c_where: str, arg: str) -> str | None:
         with self._conn() as c:
