@@ -1,6 +1,7 @@
 """AI Agent task routes: headless `claude -p` (or Codex/Antigravity) sessions per project (see agent.py)."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import uuid
@@ -11,7 +12,7 @@ from fastapi import APIRouter, Request
 from . import gitops
 from .agent import delete_task_files, read_task_prompt, read_task_result, task_active_at
 from .ai import at_usernames, role_tags
-from .ai_prompts import session_rules, task_state
+from .ai_prompts import result_meta, session_rules, task_edited, task_state, task_waits
 from .errors import ApiError, int_or_404
 from .links import expand, has_links, links_dir
 from .models import AboutMe, HandledRequest, PrRequest, StoredMessage, TaskAi, TaskDTO, TaskMessage, TaskRequest
@@ -165,6 +166,9 @@ async def start_task(
     rules = await _rules(s, mode, about)
 
     async def text() -> str:
+        if s.agent.waited(task_id):  # waited for another session's edits: the tree as this one finds it
+            with contextlib.suppress(ApiError):
+                await s.db.write(s.store.set_task_base, task_id, await gitops.snapshot(project))
         return await expand(s, at_usernames(prompt), task_id, chat_id=chat_id) + f"\n\n{rules}"
 
     async def first() -> None:
@@ -226,6 +230,32 @@ async def send_turn(
     session's (Vòng BE sparing quota). `about`: who the user is, for a session whose first turn never ran (it starts
     over with the frame start_task gives; Vòng BE passes none: the defaults)."""
     task_id = row["id"]
+    ran = await asyncio.to_thread(s.agent.ran, task_id)
+    # eager: runs until start() reserves the turn and, for an edit turn behind another session's, waits in line
+    run = asyncio.create_task(_turn(s, row, typed, refs, edit, ran, auto, mcp, model, about), eager_start=True)
+    if s.agent.queued(task_id):  # in line behind another session's edits: the caller (a page, Vòng BE) need not wait;
+        settle = asyncio.create_task(_settle(s, task_id, run, refs))  # once its turn comes, a failure ends its log
+        _starts.add(settle)  # (agent.start: why, and what was typed)
+        settle.add_done_callback(lambda t: _started(task_id, t))
+        return
+    await run
+
+
+async def _settle(s, task_id: str, run: asyncio.Task, refs) -> None:
+    """A turn that waited in line and then did not run (left the line, failed to start): the messages it carried
+    still go with the session (its Done ticks them; Vòng BE already took them off its list), as autobe.flush does."""
+    try:
+        await run
+    except Exception:
+        with contextlib.suppress(Exception):
+            await add_refs(s, task_id, refs)
+        raise
+
+
+async def _turn(s, row: dict, typed: str, refs, edit: bool, ran: bool, auto: bool, mcp: bool, model: str | None,
+                about: AboutMe | None) -> None:  # fmt: skip
+    """send_turn's run: no await before agent.start, so a turn that must wait in line is seen waiting at once."""
+    task_id = row["id"]
 
     # made in start(), once reserved: a double send must not rewrite the files a turn reads
     async def text() -> str:
@@ -239,20 +269,23 @@ async def send_turn(
     if auto and effort not in ("low", RELAY_EFFORT):
         effort = RELAY_EFFORT
     ai = (model or row["model"], effort)
-    if not await asyncio.to_thread(s.agent.ran, task_id):  # its first turn never reached the CLI: nothing to resume,
-        rules = await _rules(s, mode, about or AboutMe())  # so it starts again, the session's job then this turn's text
-        job = "\n\n".join(x for x in (row["prompt"] or read_task_prompt(s.settings, task_id), typed) if x)
+    preview = typed.split(f"\n\n{ATTACH_HEAD}\n")[0][:500]  # shown while it waits in line (agent.queued)
+    if not ran:  # its first turn never reached the CLI: nothing to resume, so it starts again, the session's job then
 
-        async def first() -> str:
+        async def first() -> str:  # this turn's text
+            rules = await _rules(s, mode, about or AboutMe())
+            job = "\n\n".join(x for x in (row["prompt"] or read_task_prompt(s.settings, task_id), typed) if x)
             return await expand(s, at_usernames(job), task_id, chat_id=row["chat_id"]) + f"\n\n{rules}"
 
         session = s.agent.new_session(split_session(row["session_id"])[0])
-        named = await s.agent.start(task_id, row["project"], first, mode, session, False, ai, auto=auto, mcp=mcp)
+        named = await s.agent.start(task_id, row["project"], first, mode, session, False, ai, auto=auto, mcp=mcp,
+                                    preview=preview)  # fmt: skip
         await _first_ran(s, task_id, session, named, row["chat_id"], row["message_id"])
         if named == session:  # Claude: the row still names the session that never ran
             await s.db.write(s.store.set_task_session, task_id, session)
     else:
-        await s.agent.start(task_id, row["project"], text, mode, row["session_id"], True, ai, auto=auto, mcp=mcp)
+        await s.agent.start(task_id, row["project"], text, mode, row["session_id"], True, ai, auto=auto, mcp=mcp,
+                            preview=preview)  # fmt: skip
     await add_refs(s, task_id, refs)
 
 
@@ -298,7 +331,8 @@ def build_router(settings) -> APIRouter:
                 message_text=r["message_text"], handled=bool(r["handled"]),
                 kind=r["kind"], title=r["title"], model=r["model"], effort=r["effort"],
                 provider=split_session(r["session_id"] or "")[0],
-                ask_to=json.loads(r["ask_to"]) if r["ask_to"] else None, state=task_state(result),
+                ask_to=json.loads(r["ask_to"]) if r["ask_to"] else None, state=(state := task_state(result)),
+                waits=task_waits(result, state), edited=task_edited(result), queued=s.agent.queued(r["id"]),
             )
             for r, (result, prompt, active) in zip(rows, files, strict=True)
         ]  # fmt: skip
@@ -318,7 +352,8 @@ def build_router(settings) -> APIRouter:
         running = s.agent.running(task_id)
         items, total = await asyncio.to_thread(s.agent.read, task_id, after)
         running = running or s.agent.running(task_id)
-        return {"items": items, "next": total, "total": total, "running": running}
+        items = [result_meta(i) for i in items]
+        return {"items": items, "next": total, "total": total, "running": running, "queued": s.agent.queued(task_id)}
 
     @r.post("/{task_id}/message", status_code=204)
     async def task_message(task_id: str, body: TaskMessage, request: Request) -> None:
@@ -346,8 +381,11 @@ def build_router(settings) -> APIRouter:
     @r.get("/{task_id}/changes")
     async def task_changes(task_id: str, request: Request) -> dict:
         """What the project changed since the session started (old sessions: working tree vs HEAD): files and patch."""
-        row = await _task(request.app.state, task_id)
-        return await gitops.changes(row["project"], row["git_base"])
+        s = request.app.state
+        row = await _task(s, task_id)
+        # another session editing the same project now: its files show here too until it is done
+        got = await gitops.changes(row["project"], row["git_base"])
+        return got | {"editing": s.agent.editing(row["project"], task_id)}
 
     @r.post("/{task_id}/pr")
     async def task_pr(task_id: str, body: PrRequest, request: Request) -> dict:
@@ -356,6 +394,8 @@ def build_router(settings) -> APIRouter:
         row = await _task(s, task_id)
         if s.agent.running(task_id):
             raise ApiError(409, "task_busy")
+        if s.agent.editing(row["project"], task_id):  # another session is writing this tree: its half-made files
+            raise ApiError(409, "project_editing")
         title, text = body.title.strip(), body.body.strip()
         base = row["git_base"]
         res = await gitops.open_pr(row["project"], f"ai/{task_id}", title, text, base, mixed_ok=body.mixed_ok)

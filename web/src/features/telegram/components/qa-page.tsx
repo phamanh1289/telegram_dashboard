@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BellOff, BellRing, MessageCircleQuestion, Plus, Reply, RotateCw, Search, X } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { DayGroups, DayTrash, dayOf, newestDay, RailSection, revealRow, useDayFold } from "@/shared/components/ai/day-groups";
 import { AiFetching, useAiWait } from "@/shared/components/ai/fetching";
 import { groupMembers } from "@/features/telegram/lib/mentions";
@@ -22,11 +22,12 @@ import { getPref, QA_REMIND_CHOICES, qaRemindLabel, setPref, useQaRemind } from 
 import { parsePref, rememberQaGroup } from "@/features/telegram/lib/qa-recent";
 import { sendLost, sendLostText } from "@/features/telegram/lib/send";
 import { cn } from "@/shared/lib/utils";
-import { answered, atOf, deleteWithUndo, fresh, gist, hasTag, isLate, isNudge, latest, markSeen, markWithUndo, mute, MUTED, nameTags, nudgeText, QA_DAYS, QA_MINE, qaQuery, type QaDays, acceptedId, resolve, moveOldAnswers, type Seen, SEEN, type Sent, sendable, sentCount, thread, useStored, waiting, who } from "@/features/telegram/lib/qa";
+import { answered, atOf, deleteWithUndo, fresh, gist, hasTag, isLate, isNudge, latest, markSeen, markWithUndo, mute, MUTED, nameTags, nudgeText, QA_DAYS, QA_MINE, qaQuery, type QaDays, acceptedId, refMap, resolve, moveOldAnswers, type Seen, SEEN, type Sent, sendable, sentCount, thread, useStored, waiting, who } from "@/features/telegram/lib/qa";
 import { DaysPicker, LoadError, Row } from "@/features/telegram/components/qa/bits";
 import { Thread } from "@/features/telegram/components/qa/thread";
 import { MyQuestions, QaGroups } from "@/features/telegram/components/qa/groups";
 import { draftStore, QaBox } from "@/features/telegram/components/qa/box";
+import { useSessions } from "@/features/telegram/components/qa/session-group";
 
 // Q&A: post a question to any group (the text, then a "#QA…" line the backend adds) and read each one back as a thread:
 // the question and the whole reply chain under it (backend /api/qa, live from Telegram, one group at a time).
@@ -78,6 +79,7 @@ function GroupQa({ chatId, title, focus, days, onDays }: {
   const list = useQuery({ ...qaQuery(chatId, days), refetchInterval: 60_000 }); // answers show up while you read
   const listWait = useAiWait(list.isPending);
   const threads = list.data?.items;
+  const refs = useMemo(() => refMap(threads ?? []), [threads]); // thread code → its AI Agent session (#REF-…), once per read
   const cut = !!list.data?.truncated; // the range holds more than one read takes: older threads are missing
   const sentQ = useQuery(sentQuery);
   const sent = sentQ.data;
@@ -219,18 +221,22 @@ function GroupQa({ chatId, title, focus, days, onDays }: {
   // unfolds (this visit only); j / k skip folded days; a search opens every day.
   const late = shown.filter((i) => isLate(i, mins, now, muted));
   const rest = shown.filter((i) => !late.includes(i));
+  // One AI Agent session's threads fold under one entry, at its newest thread's day (late ones stay up top, on their own).
+  const ses = useSessions(rest, refs, open, shown);
   const newest = newestDay(rest, atOf);
   const dayFold = useDayFold((d) => d === "late" || d === newest);
   const [isOpen, fold1] = dayFold;
-  const ordered = [...(isOpen("late") ? late : []), ...rest.filter((i) => !!s || isOpen(dayOf(atOf(i)))).sort((a, b) => atOf(b) - atOf(a))];
+  const ordered = [...(isOpen("late") ? late : []),
+    ...ses.reps.filter((i) => !!s || isOpen(dayOf(atOf(i)))).sort((a, b) => atOf(b) - atOf(a)).flatMap(ses.groupOf)];
   const dayTrash = (its: QaItem[], what: string) => (
     <DayTrash label={tx("Xóa {n} Q&A {what}", { n: its.length, what })} ask={tx("Xóa {n} câu?", { n: its.length })} onRemove={() => remove(its)}
       hint={tx("Xóa {n} câu của {what} khỏi Q&A trên dashboard (tin trên Telegram vẫn còn). Bấm 2 lần để xác nhận", { n: its.length, what })} />
   );
   // Its day folded: open it so the row shows.
   const reveal = useEffectEvent((it: QaItem) => {
-    const d = late.includes(it) ? "late" : dayOf(atOf(it));
+    const d = late.includes(it) ? "late" : dayOf(atOf(ses.repOf(it)));
     if (!isOpen(d)) fold1(d);
+    ses.unfold(it.code);
   });
   // One-shot open of a code once the list has it: a badge's code (not in range: widen to 30 days, then give up)
   // or the question just posted (waits for the refetch).
@@ -270,6 +276,7 @@ function GroupQa({ chatId, title, focus, days, onDays }: {
     if (!next) return;
     e.preventDefault();
     show(next.code);
+    ses.unfold(next.code);
     document.querySelector(`[data-qa="${CSS.escape(next.code)}"]`)?.scrollIntoView({ block: "nearest" });
   });
   useEffect(() => {
@@ -340,8 +347,8 @@ function GroupQa({ chatId, title, focus, days, onDays }: {
                 {late.map((i) => qaRow(i, true))}
               </RailSection>
             )}
-            <DayGroups items={rest} at={atOf} open={!!s} fold={dayFold} row={(i) => qaRow(i, false)}
-              actions={(d, its) => dayTrash(its, tx(d).toLowerCase())} />
+            <DayGroups items={ses.reps} at={atOf} open={!!s} fold={dayFold} row={(i) => ses.entry(i, (x) => qaRow(x, false))}
+              actions={(d, its) => dayTrash(its.flatMap(ses.groupOf), tx(d).toLowerCase())} />
           </>}
         </div>
 
@@ -349,7 +356,7 @@ function GroupQa({ chatId, title, focus, days, onDays }: {
           {cur ? (
             <Thread key={cur.code} i={cur} now={now} title={title} seenAt={seenAt} target={target} onTarget={pick} onClose={() => show(null)}
               late={late.includes(cur)} muted={muted.includes(cur.code)} remind={mins} onNudge={() => nudge(cur)} onMute={(off) => onMute(cur, off)}
-              onResolve={(id) => onResolve(cur, id)}
+              onResolve={(id) => onResolve(cur, id)} session={refs.get(cur.code) ? items.filter((i) => refs.get(i.code) === refs.get(cur.code)) : []}
               onMark={(state) => { if (state === "deleted") show(null); void markWithUndo(qc, cur, state); }} />
           ) : open === null && !target ? (shown.length
             ? <NoPick title={tx("Chưa chọn câu hỏi nào")}>{tx("Chọn một câu bên trái để đọc cả chuỗi, hoặc bấm “Câu hỏi mới” để hỏi.")}</NoPick>

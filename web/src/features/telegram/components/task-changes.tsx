@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, ExternalLink, Folder, FolderOpen, GitBranch, GitPullRequest, Loader2, MessageSquareText, Reply, RotateCw, Rows2, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, ExternalLink, Folder, FolderOpen, GitBranch, GitPullRequest, Hourglass, Loader2, MessageSquareText, Reply, RotateCw, Rows2, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AiFetching } from "@/shared/components/ai/fetching";
 import { Button } from "@/shared/components/ui/button";
@@ -10,7 +10,7 @@ import { Input } from "@/shared/components/ui/input";
 import { Segmented } from "@/shared/components/ui/segmented";
 import { api, errorText, type Task } from "@/shared/lib/api";
 import { type Key, t as tNow, tMaybe, useT } from "@/shared/lib/i18n";
-import { openReplyById, sessionId, ticketsIn } from "@/features/telegram/lib/inbox";
+import { openReplyById, openTask, sessionId, ticketsIn } from "@/features/telegram/lib/inbox";
 import { yt, ytProjectsQuery } from "@/features/youtrack/lib/yt";
 import { toast } from "@/shared/lib/notifications";
 import { cn } from "@/shared/lib/utils";
@@ -20,7 +20,8 @@ import { cn } from "@/shared/lib/utils";
 // grouped by the same folders on the right, each file a card that folds (CSS grid-rows, body mounted on hover / first open),
 // before / after side by side or in one column, then branch + PR.
 
-type Changes = { root: string; branch: string; baseline: boolean; files: { path: string; status: string; secret: boolean; mixed: boolean }[]; diff: string; truncated: boolean };
+type Changes = { root: string; branch: string; baseline: boolean; files: { path: string; status: string; secret: boolean; mixed: boolean }[]; diff: string; truncated: boolean;
+  editing?: string | null }; // another session editing this project now (agent.editing)
 type Pr = { url: string | null; branch: string; skipped: string[]; note: string | null };
 
 const ERR_KEYS: Record<string, Key> = {
@@ -28,6 +29,7 @@ const ERR_KEYS: Record<string, Key> = {
   submodule_only: "File đổi đều nằm trong submodule: commit và mở PR trong repo submodule đó.",
   git_push_failed: "Không đẩy được nhánh lên remote (quyền hoặc mạng).", git_failed: "Git báo lỗi.", git_timeout: "Git chạy quá lâu, thử lại.",
   task_busy: "AI đang chạy: đợi xong lượt này.",
+  project_editing: "Một phiên khác đang sửa code trong dự án này: đợi phiên đó xong rồi mở PR, kẻo PR mang theo file đang sửa dở.",
   mixed_changes: "Có file đã sửa từ trước phiên: tải lại Thay đổi rồi xác nhận lại.", no_baseline: "Phiên không có mốc lúc bắt đầu: tải lại Thay đổi rồi xác nhận lại.",
 };
 /** The error texts in the current language (render-time: the caller uses `useT`). */
@@ -232,6 +234,13 @@ export function TaskChanges({ t, onBack }: { t: Task; onBack: () => void }) {
                   <p className="flex items-start gap-2 rounded-md bg-warn-wash px-3 py-2 text-xs text-warn">
                     <ShieldAlert className="size-4 shrink-0" aria-hidden />
                     {tt("File trông như chứa bí mật (.env, khóa, chứng chỉ) sẽ không được commit: {files}", { files: files.filter((f) => f.secret).map((f) => f.path).join(", ") })}
+                  </p>
+                )}
+                {q.data.editing && (
+                  <p className="flex items-start gap-2 rounded-md bg-info-wash px-3 py-2 text-xs text-info">
+                    <Hourglass className="size-4 shrink-0" aria-hidden />
+                    <span>{tt("{ref} đang sửa code trong dự án này: file nó đang sửa cũng hiện ở đây. Mở PR sau khi phiên đó xong.", { ref: sessionId({ id: q.data.editing }) })}{" "}
+                      <button type="button" className="font-medium underline underline-offset-2 hover:no-underline" onClick={() => openTask(q.data.editing!)}>{tt("Mở phiên đó")}</button></span>
                   </p>
                 )}
                 {(mixed.length > 0 || !q.data.baseline) && (

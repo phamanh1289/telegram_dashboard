@@ -31,6 +31,11 @@ STREAM_LIMIT = 32 * 1024 * 1024  # one stream-json line can carry a whole file r
 AFTER_RESULT_IDLE = 20.0
 
 
+def _key(project: str) -> str:
+    """One edit line per project, however its path was written."""
+    return str(Path(project).expanduser().resolve())
+
+
 def session_ref(task_id: str) -> str:
     """The session code the page shows (web/src/lib/inbox.ts `sessionId`)."""
     return f"REF-{task_id[-6:]}"
@@ -79,6 +84,13 @@ class AgentRunner:
         self._why: dict[str, str] = {}  # stopped on purpose: what the log says instead of the exit code
         self.side: dict[str, asyncio.Task] = {}  # turns run in this process (Trợ lý AI), not by a CLI
         self.on_idle: Callable[[str], None] | None = None  # a CLI turn ended (autobe sends what waited for it)
+        # One edit turn per project at a time: two writing the same tree overwrite each other's files, run builds over
+        # each other and mix their "Thay đổi" / PR. Plan turns stay parallel. FIFO (asyncio.Lock wakes in order).
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._holds: dict[str, tuple[str, asyncio.Lock]] = {}  # task_id → (project key, its lock) while it edits
+        self._waits: dict[str, tuple[str, asyncio.Future, str]] = {}  # task_id → (project key, its wait, what was
+        # typed), in line order
+        self._waited: set[str] = set()  # waited in line during its current start() (tasks.start_task re-snapshots)
 
     @property
     def available(self) -> bool:
@@ -108,6 +120,54 @@ class AgentRunner:
 
     def running(self, task_id: str) -> bool:
         return task_id in self.procs or task_id in self._starting or task_id in self.side
+
+    def queued(self, task_id: str) -> dict | None:
+        """In line for its project's edit slot: {"pos": 1 = next, "after": the task editing now, "text": what was typed
+        for the turn (the log gets it once the turn starts)}; None: not waiting."""
+        if task_id not in self._waits:
+            return None
+        key, _, text = self._waits[task_id]
+        line = [t for t, w in self._waits.items() if w[0] == key]
+        after = next((t for t, (k, _) in self._holds.items() if k == key), None)
+        return {"pos": line.index(task_id) + 1, "after": after, "text": text}
+
+    def editing(self, project: str, but: str = "") -> str | None:
+        """The session editing this project now (other than `but`), if any: a PR must not commit its half-made files."""
+        key = _key(project)
+        return next((t for t, (k, _) in self._holds.items() if k == key and t != but), None)
+
+    def waited(self, task_id: str) -> bool:
+        return task_id in self._waited
+
+    async def _edit_slot(self, task_id: str, project: str, preview: str) -> None:
+        """Take the project's edit slot, waiting in line (queued()) while another session's edit turn runs. Its holder
+        frees it when its turn ends (_free). Stopped while in line: 409 task_cancelled."""
+        key = _key(project)
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        # a free lock whose next holder was woken but has not run yet still has it in _waits: queue behind it, never
+        # wait on acquire() unseen (the caller would block a whole turn, not shown in line)
+        if lock.locked() or any(w[0] == key for w in self._waits.values()):
+            self._waited.add(task_id)
+            w = asyncio.ensure_future(lock.acquire())
+            self._waits[task_id] = (key, w, preview)
+            try:
+                await w
+            except asyncio.CancelledError:
+                if w.done() and not w.cancelled():  # got it as the wait was cancelled: hand it on
+                    lock.release()
+                if task_id in self._cancel:
+                    raise ApiError(409, "task_cancelled") from None
+                raise
+            finally:
+                self._waits.pop(task_id, None)
+        else:
+            await lock.acquire()
+        self._holds[task_id] = (key, lock)
+
+    def _free(self, task_id: str) -> None:
+        """The edit turn is over: the next session in line for its project starts."""
+        if held := self._holds.pop(task_id, None):
+            held[1].release()
 
     @property
     def busy(self) -> bool:
@@ -157,6 +217,7 @@ class AgentRunner:
     async def start(
         self, task_id: str, project: str, text: str | Callable[[], Awaitable[str]], mode: str, session_id: str,
         resume: bool, ai: tuple[str | None, str | None] = (None, None), *, auto: bool = False, mcp: bool = False,
+        preview: str = "",
     ) -> str:  # fmt: skip
         """Run one turn. `text` may be made here (reading links takes seconds): the task already
         shows running meanwhile, not stopped, and a second send meanwhile is busy.
@@ -165,6 +226,7 @@ class AgentRunner:
         `ai`: the session's own model/effort (None: the task picks in AI settings; an effort alone goes on that pick).
         `mcp`: this turn may use the user's own MCP servers / plugins (provider_cmds.task_cmd; an edit turn).
         `auto`: Vòng BE sent this turn, not the user (marked in the log: how much the automation runs can be counted).
+        An edit turn waits in line while another session edits the same project (queued(); `preview`: what it shows).
         Returns the session id to keep: Codex and Antigravity name a new one ("codex:" in, "codex:<id>" out).
         Stopped while starting: the process is killed and 409 task_cancelled. A new session (not `resume`) that never
         ran ends its log with why, before it stops showing running: its page follows it from the id alone
@@ -178,6 +240,8 @@ class AgentRunner:
         provider, sid = providers.split_session(session_id)
         try:
             tasks_dir(self.settings).mkdir(mode=0o700, exist_ok=True)
+            if mode == "edit":  # before the links are read: the turn's text is made once it is its turn
+                await self._edit_slot(task_id, project, preview)
             if callable(text):
                 text = await text()
             if task_id in self._cancel:  # stopped (deleted) while links were read: no CLI, nothing more on disk
@@ -219,19 +283,24 @@ class AgentRunner:
                 raise ApiError(409, "task_cancelled")
             self.procs[task_id] = proc
         except BaseException as e:
+            self._free(task_id)
             if proc is not None and proc.returncode is None:
                 kill_tree(proc)
                 await proc.wait()
             stopped = task_id in self._cancel
-            if not resume:
+            if not resume or task_id in self._waited:  # a turn that waited in line: nobody is there to read the error
                 why = self._why_failed(task_id, e, stopped)
                 with contextlib.suppress(OSError):
+                    if task_id in self._waited and preview.strip():  # never logged: what it was, to send again
+                        quote = "\n".join(f"> {ln}" for ln in preview.strip().splitlines())
+                        self._append(task_id, {"kind": "note", "text": f"Lượt đang chờ chưa chạy:\n\n{quote}"})
                     self._append(task_id, {"kind": "result", "error": True, "text": why})
             if isinstance(e, ApiError) and stopped:
                 raise ApiError(409, "task_cancelled") from None
             raise
         finally:
             self._starting.pop(task_id, None)
+            self._waited.discard(task_id)
             self._cancel.discard(task_id)
             self._started.pop(task_id).set()
         # The pump owns the process from here; it first runs after these sync lines.
@@ -346,6 +415,7 @@ class AgentRunner:
                 del self.procs[task_id]
             if self.pumps.get(task_id) is asyncio.current_task():
                 del self.pumps[task_id]
+            self._free(task_id)
             if self.on_idle:
                 self.on_idle(task_id)
 
@@ -354,6 +424,9 @@ class AgentRunner:
         the log after. A turn still starting is cancelled: start() kills it and never registers it."""
         if task_id in self._starting:
             self._cancel.add(task_id)
+            if wait := self._waits.get(task_id):  # still in line: leaves it, its log saying why
+                self._why[task_id] = why
+                wait[1].cancel()
             if (starting := self._starting[task_id]) is not None:
                 kill_tree(starting)
             if started := self._started.get(task_id):  # until start() is through: a delete after leaves nothing behind

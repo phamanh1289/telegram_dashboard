@@ -21,7 +21,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Hint } from "@/shared/components/ui/hint";
 import { api, errorText, type Message, type PendingItem, type QaItem, type Task } from "@/shared/lib/api";
 import { fmtDate, type Key, type T, useT } from "@/shared/lib/i18n";
-import { inQaPage, msgKey, openQa, openReplyById, openTask, ticketClick, pendingQuery, scanLines, sentQuery, sessionId, TASK_STATE, ticketsIn, useScan, useTaskList, waitLabel } from "@/features/telegram/lib/inbox";
+import { inQaPage, msgKey, openQa, openReplyById, openTask, ticketClick, pendingQuery, scanLines, sentQuery, sessionId, stateText, ticketsIn, useScan, useTaskList, waitLabel } from "@/features/telegram/lib/inbox";
 import { useNow } from "@/shared/hooks/use-now";
 import { useRole } from "@/shared/lib/prefs";
 import { loopKey, useDoneLoop, useLoopBack } from "@/features/telegram/lib/report-back";
@@ -177,9 +177,10 @@ export function useTodayWork(onReply?: (m: Message) => void, onBriefGroup?: (cha
       text: t("{n} trả lời mới cho câu hỏi của bạn", { n: qa.total }), to: q({ qa: qa.firstNew.question.chat_id, code: qa.firstNew.code }),
       why: t("trả lời mới"), at: now, go: () => void openQa(qa.firstNew!.question.chat_id, qa.firstNew!.code) }] : []),
     // a session waiting on an answer is one you wait on (it goes on by itself when BE answers: autobe.py)
-    ...tasks.filter((k) => !k.handled && (k.running || !!k.result)).map((k) => k.running ? taskRow(k, t("đang chạy"), { side: "ctx" })
-      : k.state === "waiting" ? taskRow(k, t(TASK_STATE.waiting), { side: "theirs" })
-      : taskRow(k, k.state ? t(TASK_STATE[k.state]) : t("xong, chưa xem"))),
+    ...tasks.filter((k) => !k.handled && (k.running || !!k.result)).map((k) => k.queued ? taskRow(k, t("chờ tới lượt sửa code"), { side: "ctx" })
+      : k.running ? taskRow(k, t("đang chạy"), { side: "ctx" })
+      : k.state === "waiting" ? taskRow(k, stateText(k), { side: "theirs" })
+      : taskRow(k, stateText(k) || t("xong, chưa xem"))),
     ...loops.map((l): Row => ({ key: `lp:${loopKey(l)}`, src: "loop", title: t.n("{ticket} đã {state}: báo lại người hỏi", { ticket: <Id>{l.ticket}</Id>, state: l.state }),
       text: t("{ticket} đã {state}: báo lại người hỏi", { ticket: l.ticket, state: l.state }), to: msgTo(l),
       why: t("người hỏi chưa biết"), at: now - 2, go: () => void openReplyById(l.chat_id, l.message_id, `${l.ticket} đã chuyển ${l.state}, bạn kiểm tra lại giúp mình nhé.`),

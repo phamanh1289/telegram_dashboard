@@ -18,6 +18,7 @@ from .ai_prompts import (
     LANG_RULE,
     PLATFORM_FOCUS,
     PO_OPTIONS,
+    QA_SESSION_TASK,
     QA_SUMMARY_TASK,
     SCOPE_RULE,
     SYSTEM_PROMPT,
@@ -481,12 +482,17 @@ class AiService:
         return user, f"Đối chiếu BE: {head}", anchor
 
     async def qa_summary(self, chat_id: str, ids: list[int], fetch=None, accepted: int | None = None, intro: str = "",
-                         on_text=None) -> str:  # fmt: skip
+                         on_text=None, *, starts: set[int] | frozenset[int] = frozenset()) -> str:  # fmt: skip
         """Conclusion of a Q&A thread the user opened: `ids` in thread order, the question first (the question and its
-        latest replies when long). No tracking gate (the user picked it): stored copies first, the rest live."""
+        latest replies when long). No tracking gate (the user picked it): stored copies first, the rest live.
+        `starts`: several threads of one AI Agent session, `ids` thread after thread, each one's first message here;
+        every question is kept when long, and the conclusion goes question by question."""
         if not self.configured:
             raise ApiError(503, "ai_not_configured")
-        ids = ids[:1] + ids[1:][-(MAX_MESSAGES - 1) :]
+        heads = {ids[0], *starts} if ids else set(starts)
+        room = MAX_MESSAGES - len(heads)  # every question kept, then the latest replies that fit
+        keep = heads | set([i for i in ids if i not in heads][-room:] if room > 0 else [])
+        ids = [i for i in ids if i in keep]
         msgs, _ = await self.db.read(self.store.get_messages_by_ids, chat_id, ids)
         missing = [i for i in ids if i not in {m.message_id for m in msgs}]
         if missing and fetch is not None:
@@ -497,9 +503,9 @@ class AiService:
             raise ApiError(404, "message_not_found")
         if sum(len(m.text) for m in thread) > MAX_CONTEXT_CHARS:
             raise ApiError(422, "ai_context_too_large")
-        rows = [{**who(m), "text": m.text, **_links(m),
+        rows = [{**who(m), "text": m.text, **_links(m), **({"question": True} if m.message_id in starts else {}),
                  **({"accepted": True} if m.message_id == accepted else {})} for m in thread]  # fmt: skip
-        task = QA_SUMMARY_TASK + about_user(intro)
+        task = (QA_SESSION_TASK if starts else QA_SUMMARY_TASK) + about_user(intro)
         if accepted in by_id:
             task += '\nThe asker marked the message with "accepted": true as the answer: build the conclusion on it.'
         user = f"{task}\n<messages>\n{data_json(rows)}\n</messages>"

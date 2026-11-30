@@ -203,8 +203,8 @@ export const TaskComposer = memo(function TaskComposer({ t: task, cut, redo }: {
     )}
     <AiPromptBox aria-label={t("Nhắn tiếp cho AI")} maxLength={assist ? 2000 : 8000} value={text} onChange={setText} onPaste={paste} mention={assist ? undefined : docTag}
       onSend={submit} onModEnter={enqueue} running={running} onStop={() => stop.mutate()} stopping={stop.isPending}
-      stopHint={t("Dừng AI (giữ hội thoại, có thể nhắn tiếp)")}
-      placeholder={running ? t("AI đang làm: {mod}+Enter để thêm vào hàng đợi", { mod: MOD }) : t("Nhắn tiếp cho AI, dán ID hoặc link tin Telegram để đính kèm (Enter gửi, {mod}+Enter vào hàng đợi)", { mod: MOD })}
+      stopHint={task.queued ? t("Rời hàng chờ: bỏ lượt sửa code đang chờ (giữ hội thoại)") : t("Dừng AI (giữ hội thoại, có thể nhắn tiếp)")}
+      placeholder={task.queued ? t("Đang chờ tới lượt sửa code: {mod}+Enter để thêm vào hàng đợi", { mod: MOD }) : running ? t("AI đang làm: {mod}+Enter để thêm vào hàng đợi", { mod: MOD }) : t("Nhắn tiếp cho AI, dán ID hoặc link tin Telegram để đính kèm (Enter gửi, {mod}+Enter vào hàng đợi)", { mod: MOD })}
       // Attached messages win over "Chạy tiếp" (after Stop): sending them goes on with them; hiding them lost them.
       top={refs.length > 0 ? (
         <ul aria-label={t("Tin đính kèm")} className="flex flex-wrap gap-1.5">

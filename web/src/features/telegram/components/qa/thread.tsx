@@ -12,6 +12,7 @@ import { MessageItem } from "@/features/telegram/components/message-item";
 import { AiAsk } from "@/features/youtrack/components/bits";
 import { Button } from "@/shared/components/ui/button";
 import { Hint } from "@/shared/components/ui/hint";
+import { Segmented } from "@/shared/components/ui/segmented";
 import { apiStream, errorText, type Message, type QaItem } from "@/shared/lib/api";
 import { type Key, t as tr, useT } from "@/shared/lib/i18n";
 import { msgKey, ticketsIn } from "@/features/telegram/lib/inbox";
@@ -28,11 +29,12 @@ const SUM_LINES: Key[] = ["Đang đọc cả chuỗi", "Đang tìm câu trả l�
 /** The open question: its code, state and people, the answer you settled on, then the chain as tag rows (`MessageItem`,
  *  bare) on one rail. Kept tags keep their tag actions; a click on a message makes it the one the box below answers;
  *  "Chốt" on a reply marks it as the answer. AI can sum the thread up (question, conclusion, what is still open).
- *  Keyed by code: a new thread starts with no summary. */
-export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late, muted, remind, onNudge, onMute, onResolve, onMark }: {
+ *  Keyed by code: a new thread starts with no summary. `session`: the threads asked from the same AI Agent session
+ *  (#REF-…, this one included): with 2 or more, the summary can take them all, question by question. */
+export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late, muted, remind, onNudge, onMute, onResolve, onMark, session = [] }: {
   i: QaItem; now: number; title?: string; seenAt: Seen; target: Message | null; onTarget: (m: Message) => void; onClose: () => void;
   late: boolean; muted: boolean; remind: number; onNudge: () => void; onMute: (off: boolean) => void; onResolve: (id: string | null) => void;
-  onMark: (state: QaMark) => void;
+  onMark: (state: QaMark) => void; session?: QaItem[];
 }) {
   const tx = useT();
   const [sure, setSure] = useState(false); // Xóa waits for a second click
@@ -40,7 +42,9 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
   const news = new Set(fresh(i, seenAt).map((m) => m.message_id));
   const nudged = nudges(i);
   const answer = accepted(i);
-  const [sum, setSum] = useState<{ text: string; busy: boolean; error?: string } | null>(null);
+  const [sum, setSum] = useState<{ text: string; busy: boolean; error?: string; all?: boolean } | null>(null);
+  const many = session.length > 1;
+  const [scope, setScope] = useState<"one" | "all">("one");
   // PO: the conclusion goes into the story of the ticket the thread names (the item's flow, as in Briefing)
   const role = useRoleOrDev();
   const po = role === "po";
@@ -52,14 +56,18 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
   async function summarize() {
     stop.current?.abort();
     const ctl = (stop.current = new AbortController());
-    setSum({ text: "", busy: true });
+    const whole = many && scope === "all";
+    // the session's threads in the order they were asked, thread after thread; each question marks a thread's start
+    const asked = whole ? [...session].sort((a, b) => Number(a.question.message_id) - Number(b.question.message_id)) : [i];
+    setSum({ text: "", busy: true, all: whole });
     try {
       const r = await apiStream<{ text: string }>("/qa/summary", {
-        chat_id: i.question.chat_id, message_ids: all.map((m) => m.message_id), accepted_id: answer?.message_id ?? null, intro: readIntro(),
-      }, ctl.signal, (text) => setSum({ text, busy: true }));
-      setSum({ text: r.text, busy: false });
+        chat_id: i.question.chat_id, message_ids: [...new Set(asked.flatMap((t) => thread(t).map((m) => m.message_id)))],
+        accepted_id: whole ? null : answer?.message_id ?? null, intro: readIntro(), starts: whole ? asked.map((t) => t.question.message_id) : [],
+      }, ctl.signal, (text) => setSum({ text, busy: true, all: whole }));
+      setSum({ text: r.text, busy: false, all: whole });
     } catch (e) {
-      setSum({ text: "", busy: false, error: ctl.signal.aborted ? tr("Đã dừng.") : errorText(e, sumErr(), tr("AI không tóm tắt được.")) });
+      setSum({ text: "", busy: false, all: whole, error: ctl.signal.aborted ? tr("Đã dừng.") : errorText(e, sumErr(), tr("AI không tóm tắt được.")) });
     }
   }
   return (
@@ -76,7 +84,13 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
         </Hint>
         <State i={i} now={now} late={late} />
         <span className="min-w-0 flex-1 truncate text-xs text-ink-3">{[...new Set(all.map(who))].join(", ")}</span>
-        <AiAsk label={tx("AI tóm tắt kết luận")} hint={tx("Mình tóm câu hỏi, kết luận và việc còn mở nhé!")} onClick={() => void summarize()} />
+        {many && <Segmented id="qa-sum-scope" label={tx("Phạm vi tóm tắt")} value={scope} onChange={setScope} items={[
+          { value: "one", label: tx("Câu này") },
+          { value: "all", label: tx("Cả phiên {n}", { n: session.length }), title: tx("AI tóm tắt cả {n} câu hỏi gửi từ cùng phiên AI Agent này: kết luận từng câu, việc còn mở", { n: session.length }) },
+        ]} />}
+        <AiAsk label={many && scope === "all" ? tx("AI tóm tắt kết luận cả phiên") : tx("AI tóm tắt kết luận")}
+          hint={many && scope === "all" ? tx("Mình tóm từng câu hỏi của phiên này: kết luận, ai trả lời, việc còn mở nhé!") : tx("Mình tóm câu hỏi, kết luận và việc còn mở nhé!")}
+          onClick={() => void summarize()} />
         <Hint side="bottom" text={tx("Chép cả chuỗi (người, giờ, nội dung; câu trả lời đã chốt ở đầu) để dán vào ticket, AI hay gửi người khác")}>
           <Button size="icon-sm" variant="ghost" aria-label={tx("Chép chuỗi {code}", { code: i.code })} onClick={() => void copyText(transcript(i, title), tr("Đã chép chuỗi {code}", { code: i.code }))}><Copy /></Button>
         </Hint>
@@ -137,11 +151,11 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
                 <AiStop onClick={() => stop.current?.abort()} hint={tx("Dừng tóm tắt")} />
               </div>
             ) : (
-              <AiResultCard title={tx("Kết luận (AI)")} busy={sum.busy} actions={sum.busy ? <AiStop onClick={() => stop.current?.abort()} hint={tx("Dừng tóm tắt")} /> : <>
-                {po && tickets.length > 0 && <StoryAction chatId={i.question.chat_id} itemKey={itemKey}
+              <AiResultCard title={sum.all ? tx("Kết luận cả phiên (AI)") : tx("Kết luận (AI)")} busy={sum.busy} actions={sum.busy ? <AiStop onClick={() => stop.current?.abort()} hint={tx("Dừng tóm tắt")} /> : <>
+                {!sum.all && po && tickets.length > 0 && <StoryAction chatId={i.question.chat_id} itemKey={itemKey}
                   it={{ text: sum.text, why: "", tickets, message_ids: [(answer ?? i.question).message_id] }} />}
                 {/* no answer settled yet: the conclusion may still wait on someone (settled: the bar above has it) */}
-                {!answer && <WaitMenu chatId={i.question.chat_id} kind="qa" role={role} itemKey={itemKey}
+                {!sum.all && !answer && <WaitMenu chatId={i.question.chat_id} kind="qa" role={role} itemKey={itemKey}
                   it={{ text: sum.text, why: `Câu hỏi: ${i.question.text ?? ""}`, tickets, message_ids: [i.question.message_id] }} />}
                 <Button size="xs" variant="ghost" onClick={() => void copyText(sum.text, tr("Đã chép kết luận"))}><Copy /> Copy</Button>
                 <Button size="xs" variant="ghost" onClick={() => setSum(null)}><X /> {tx("Đóng")}</Button>

@@ -171,7 +171,7 @@ export function Picker({ label, title, value, values, options, onPick, search, f
                   <Check aria-hidden className={cn("size-4 shrink-0 text-hl-2", !on(o.v) && "invisible")} />
                 </button>
               ))}
-              {!shown.length && <p className="px-2 py-1.5 text-sm text-ink-3 italic">{t("Không thấy “{q}”", { q })}</p>}
+              {!shown.length && q && <p className="px-2 py-1.5 text-sm text-ink-3 italic">{t("Không thấy “{q}”", { q })}</p>}
             </div>
             {foot && <div className="shrink-0 border-t px-3 py-1.5 text-xs text-ink-3 empty:hidden">{foot}</div>}
           </div>

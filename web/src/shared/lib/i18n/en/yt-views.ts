@@ -200,6 +200,7 @@ export default {
   "Kéo để đổi thứ tự cột": "Drag to reorder columns",
   "Trạng thái chưa có cột trên board": "States with no column on the board",
   "Thả vào để mở cột mới": "Drop to open a column",
+  "Mẹo: {mod} + bấm để chọn nhiều thẻ, rồi kéo cả nhóm": (v) => `Tip: ${v.mod} + click to pick several cards, then drag them together`,
   "Thả ra để chuyển {id} sang {state}": (v) => `Let go to move ${v.id} to ${v.state}`,
   "Hiện các cột đã xong": "Show done columns",
   "Ẩn đã xong": "Hide done",
@@ -355,6 +356,7 @@ export default {
   "{empty} bỏ chọn": "{empty} (clear)",
   "Đổi {field} {id}": "Change {field} of {id}",
   "Theo workflow của team: chỉ hiện các bước đi tiếp từ {state}": "Per the team's workflow: only next steps from {state} are shown",
+  "Theo workflow của team: chỉ hiện State mà ticket đã chọn đi tiếp được": "Per the team's workflow: only states the picked tickets can move to are shown",
   "Workflow của team: {state} là bước cuối": "Team workflow: {state} is the last step",
   // workflow.tsx
   "Không tải được: {msg}": "Could not load: {msg}",

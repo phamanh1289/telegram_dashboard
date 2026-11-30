@@ -478,4 +478,18 @@ export default {
   "Không lưu được câu trả lời đã chốt, thử lại": "Could not save the accepted answer, try again",
   "Màn hình gặp lỗi": "This screen ran into an error",
   "Trang này gặp lỗi không mong đợi. Bấm Thử lại; vẫn lỗi thì tải lại trang hoặc báo lỗi (Cài đặt › Liên hệ).": "This page hit an unexpected error. Click Retry; if it persists, reload the page or report it (Settings › Contact).",
+  // Q&A: one AI Agent session's threads (#REF-…)
+  "Các câu hỏi gửi từ cùng một phiên AI Agent (mã {ref} ở cuối câu hỏi). Bấm để mở / gập.": "Questions sent from the same AI Agent session (code {ref} at the end of the question). Click to expand / collapse.",
+  "{n} câu hỏi": (v) => `${v.n} ${plural(v.n, "question", "questions")}`,
+  "{n}/{total} đã trả lời": "{n}/{total} answered",
+  "Phạm vi tóm tắt": "Summary scope",
+  "Câu này": "This one",
+  "Cả phiên {n}": "Whole session {n}",
+  "AI tóm tắt cả {n} câu hỏi gửi từ cùng phiên AI Agent này: kết luận từng câu, việc còn mở": "AI sums up all {n} questions sent from this AI Agent session: each one's conclusion, what is still open",
+  "AI tóm tắt kết luận cả phiên": "AI summary of the whole session",
+  "Mình tóm từng câu hỏi của phiên này: kết luận, ai trả lời, việc còn mở nhé!": "I'll sum up each question of this session: the conclusion, who answered, what's still open!",
+  "Kết luận cả phiên (AI)": "Session conclusion (AI)",
+  "Đã có trả lời: bấm mở Q&A {code}": "Answered: click to open Q&A {code}",
+  "Đã gửi, chưa ai trả lời: bấm mở Q&A {code}": "Sent, no answer yet: click to open Q&A {code}",
+  "Mở Q&A {code}": "Open Q&A {code}",
 } satisfies Dict;

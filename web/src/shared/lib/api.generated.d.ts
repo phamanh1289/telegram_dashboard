@@ -4800,6 +4800,8 @@ export interface components {
              * @default
              */
             intro: string;
+            /** Starts */
+            starts?: string[];
         };
         /** RemindRequest */
         RemindRequest: {
@@ -5062,6 +5064,17 @@ export interface components {
             ask_to?: components["schemas"]["AskTo"] | null;
             /** State */
             state?: ("done" | "waiting" | "you") | null;
+            /**
+             * Waits
+             * @default []
+             */
+            waits: ("BE" | "PO" | "QC")[];
+            /**
+             * Edited
+             * @default false
+             */
+            edited: boolean;
+            queued?: components["schemas"]["TaskQueued"] | null;
         };
         /** TaskMessage */
         TaskMessage: {
@@ -5095,6 +5108,18 @@ export interface components {
              * @default false
              */
             mcp: boolean;
+        };
+        /** TaskQueued */
+        TaskQueued: {
+            /** Pos */
+            pos: number;
+            /** After */
+            after?: string | null;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /** TaskRef */
         TaskRef: {

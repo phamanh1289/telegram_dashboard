@@ -642,6 +642,34 @@ def test_qa_summary_reads_the_thread_and_builds_on_the_accepted_answer(settings,
         assert '"accepted": true' in seen["user"] and seen["kw"]["feature"] == "qa-summary"
         assert c.post("/api/qa/summary", json={"chat_id": "-999", "message_ids": ["1"]}).status_code == 404
 
+
+def test_qa_summary_of_a_session_keeps_every_question(settings, monkeypatch):
+    """One AI Agent session's threads (`starts`): every question survives the cut, marked; the per-question prompt."""
+    fake = FakeTransport()
+    now = datetime.now(UTC)
+    rows = [(1, "@minh_be API A?\n#QA_BE_1\n#REF-abc123")] + [(i, f"trả lời {i}") for i in range(2, 40)]
+    rows += [(40, "@minh_be API B?\n#QA_BE_2\n#REF-abc123"), (41, "B xong")]
+    fake.history[A] = [StoredMessage(chat_id=A, message_id=i, sender_id="8", sender_name="Minh", text=t, date=now)
+                       for i, t in rows]  # fmt: skip
+    seen = {}
+
+    async def ask(self, user, *a, **kw):
+        seen["user"] = user
+        return "ok"
+
+    monkeypatch.setattr("telegram_dashboard.ai.AiService.ask", ask)
+    monkeypatch.setattr("telegram_dashboard.ai.AiService.configured", property(lambda self: True))
+    app = create_app(settings, transport=fake)
+    with TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as c:
+        app.state.store.set_tracking(A, True, title="Orders", kind="supergroup")
+        app.state.bridge.state = "connected"
+        ids = [str(i) for i, _ in rows]
+        r = c.post("/api/qa/summary", json={"chat_id": A, "message_ids": ids, "starts": ["1", "40"]})
+        assert r.status_code == 200
+        u = seen["user"]
+        assert "API A?" in u and "API B?" in u and "B xong" in u and u.count('"question": true}') == 2
+        assert "several Q&A threads" in u and "trả lời 2\"" not in u  # oldest replies cut, not the questions
+
 # ---- busy groups: long stretches in parts, open items kept until settled, BE items -------------
 
 

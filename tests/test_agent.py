@@ -1,6 +1,7 @@
 import asyncio
 import dataclasses
 import json
+from unittest.mock import ANY
 
 import pytest
 from conftest import app_root
@@ -282,6 +283,22 @@ def test_task_state_survives_an_answer_in_english():
     assert task_state("**Summary**\n- status unknown") is None  # no section: not guessed
 
 
+def test_task_waits_names_who_a_waiting_session_waits_on():
+    from telegram_dashboard.ai_prompts import result_meta, task_edited, task_waits
+
+    asks = "**Cần hỏi lại**\n**BE:**\n> @be 1. a\n**PO:**\n> @po 1. b\n\n"
+    assert task_waits(asks + "**Trạng thái**\n- `chờ trả lời`\n- Chưa sửa code") == ["BE", "PO"]  # from its asks
+    assert task_waits(asks + "**Trạng thái**\n- `chờ trả lời`\n- Chờ PO confirm: màn A") == ["PO"]  # BE answered
+    edited = "**Trạng thái**\n- `chờ trả lời`\n- Đã sửa code: 2 file (map field BE trả về)\n- Chờ PO confirm: màn A"
+    assert task_waits(asks + edited) == ["PO"]  # BE named by the edit line, not waited on
+    both = "**Trạng thái**\n- `chờ trả lời`\n- Đã sửa code: 3 file\n- Chờ BE & PO confirm: x"
+    assert task_waits(both) == ["BE", "PO"]
+    assert task_edited(both) and not task_edited(asks + "**Trạng thái**\n- `chờ trả lời`\n- Chưa sửa code")
+    assert result_meta({"kind": "result", "text": both})["waits"] == ["BE", "PO"]
+    assert task_waits("#QA_be_12\n**Trạng thái**\n- `chờ trả lời`") == ["BE"]  # the Q&A code it sent
+    assert task_waits(asks + "**Trạng thái**\n- `xong`") == []  # not waiting
+
+
 async def test_git_changes_see_a_same_size_edit_in_the_same_second(tmp_path):
     """git's racy-clean check needs the index mtime: the throwaway copy keeps it (a fresh one hid such an edit)."""
     import os
@@ -458,3 +475,31 @@ async def test_a_session_stopped_while_its_links_load_never_spawns(tmp_path):
         await start
     await stop
     assert e.value.code == "task_cancelled" and r.procs == {} and not r.running("t1")
+
+
+async def test_edit_turns_on_one_project_wait_in_line(tmp_path):
+    r = runner(tmp_path, SLOW)
+    proj = str(tmp_path)
+    await r.start("t1", proj, "a", "edit", "s1", False)
+    two = asyncio.create_task(r.start("t2", proj + "/.", "b", "edit", "s2", True, preview="b"), eager_start=True)
+    three = asyncio.create_task(r.start("t3", proj, "c", "edit", "s3", True, preview="sửa nốt"), eager_start=True)
+    assert r.queued("t2") == {"pos": 1, "after": "t1", "text": "b"} and r.queued("t3")["pos"] == 2
+    assert r.running("t2") and r.editing(proj, "t2") == "t1"  # shows running; a PR of t2 must not commit t1's files
+    await r.start("t4", proj, "d", "plan", "s4", False)  # read-only turns never wait
+    assert r.queued("t4") is None
+    await r.stop("t3")  # leaves the line: its log says why
+    with pytest.raises(ApiError) as e:
+        await three
+    assert e.value.code == "task_cancelled" and r.read("t3")[0][-1]["text"] == "Đã dừng."
+    assert r.read("t3")[0][-2] == {"kind": "note", "text": "Lượt đang chờ chưa chạy:\n\n> sửa nốt", "at": ANY}
+    await r.stop("t1")  # its turn is over: the next one in line starts
+    assert await two == "s2" and r.queued("t2") is None and "t2" in r.procs and r.editing(proj) == "t2"
+    six = asyncio.create_task(r.start("t6", proj, "f", "edit", "s6", True), eager_start=True)
+    r._free("t2")  # freed, t6 woken but not run yet: a new turn still queues behind it, shown in line
+    five = asyncio.create_task(r.start("t5", proj, "e", "edit", "s5", True), eager_start=True)
+    assert r.queued("t5")["pos"] == 2
+    assert await six == "s6" and r.queued("t5") == {"pos": 1, "after": "t6", "text": ""}
+    await r.stop_all()  # leaving the line on a restart: the log says why
+    assert r.editing(proj) is None and r.read("t5")[0][-1]["text"].startswith("Server khởi động lại")
+    with pytest.raises(ApiError):
+        await five
