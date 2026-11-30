@@ -1,16 +1,18 @@
 "use client";
 
-import { ArrowLeft, BellOff, BellRing, CheckCheck, CircleCheck, Copy, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, BellOff, BellRing, CheckCheck, CircleCheck, Copy, Hourglass, MessageCircleQuestion, RotateCcw, Trash2, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { AiResultCard, AiStop, AiThinking } from "@/shared/components/ai/chat";
+import { AiResultCard, AiStop, AiThinking, useFollow } from "@/shared/components/ai/chat";
 import { StoryAction, WaitMenu } from "@/features/telegram/components/briefing/waits";
 import { DeepAnswerAction } from "@/features/telegram/components/deep-think";
 import { Markdown } from "@/shared/components/markdown";
 import { AttachThread } from "@/features/telegram/components/message/attach";
-import { MessageItem } from "@/features/telegram/components/message-item";
+import { MessageItem, revealMessage } from "@/features/telegram/components/message-item";
 import { AiAsk } from "@/features/youtrack/components/bits";
 import { Button } from "@/shared/components/ui/button";
+import { Fold } from "@/shared/components/ui/fold";
+import { JumpDown } from "@/shared/components/ui/jump-down";
 import { Hint } from "@/shared/components/ui/hint";
 import { Segmented } from "@/shared/components/ui/segmented";
 import { apiStream, errorText, type Message, type QaItem } from "@/shared/lib/api";
@@ -19,7 +21,7 @@ import { msgKey, ticketsIn } from "@/features/telegram/lib/inbox";
 import { ytProjectsQuery } from "@/features/youtrack/lib/yt";
 import { copyText } from "@/shared/lib/notifications";
 import { qaRemindLabel, readIntro, useRoleOrDev } from "@/shared/lib/prefs";
-import { cn } from "@/shared/lib/utils";
+import { cn, smooth } from "@/shared/lib/utils";
 import { accepted, fresh, gist, nudges, type QaMark, type Seen, thread, transcript, untag, waiting, who } from "@/features/telegram/lib/qa";
 import { PILL, State } from "@/features/telegram/components/qa/bits";
 
@@ -53,8 +55,21 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
   const concluded = !!sum && !sum.busy && !sum.error; // the "Kết luận (AI)" card is up, with its own Cập nhật story
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
+  // Opens on the latest message, follows new ones (and rows growing) while at the bottom.
+  const { ref: feed, content: rail, far, hold, onScroll, toEnd } = useFollow<HTMLOListElement>(all.length);
+  // The question scrolled out of view (the thread opens at its end): a line under the header recalls it.
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    const root = feed.current, q = rail.current?.firstElementChild;
+    if (!root || !q) return;
+    const io = new IntersectionObserver(([e]) => setLost(!e.isIntersecting), { root });
+    io.observe(q);
+    return () => io.disconnect();
+  }, [feed, rail]);
   async function summarize() {
     stop.current?.abort();
+    hold(); // the card sits above the chain: go up to it, stop following the end
+    feed.current?.scrollTo({ top: 0, behavior: smooth() });
     const ctl = (stop.current = new AbortController());
     const whole = many && scope === "all";
     // the session's threads in the order they were asked, thread after thread; each question marks a thread's start
@@ -106,6 +121,16 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
           </Button>
         </Hint>
       </div>
+      <Fold open={lost} className="shrink-0">
+        <Hint side="bottom" text={tx("Câu hỏi đầu chuỗi, bấm để cuộn lên")}>
+          <button type="button" onClick={() => { hold(); revealMessage(rail.current, i.question.message_id); }}
+            className="group/q flex w-full items-center gap-2 border-b bg-paper-2 px-3 py-1.5 text-left text-xs transition-colors duration-(--dur-micro) hover:bg-paper-3 @4xl/qa:px-5">
+            <MessageCircleQuestion className="size-3.5 shrink-0 text-hl-2" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-ink-2"><b className="font-bold text-ink">{tx("Hỏi · {who}:", { who: who(i.question) })}</b> {gist(i.question)}</span>
+            <ArrowUp className="size-3.5 shrink-0 text-ink-3 transition-colors duration-(--dur-micro) group-hover/q:text-hl-2" aria-hidden />
+          </button>
+        </Hint>
+      </Fold>
       {answer && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-ok-wash px-3 py-2 text-xs text-ok @4xl/qa:px-5">
           <CheckCheck className="size-3.5 shrink-0" aria-hidden />
@@ -140,7 +165,8 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
         </div>
       )}
       {/* The rail runs through the avatars, so the chain reads as one conversation. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={feed} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
         {sum && (
           <div aria-live="polite" className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 pt-3 @4xl/qa:px-5">
             {sum.error ? (
@@ -166,11 +192,15 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
           </div>
         )}
         <AttachThread.Provider value={i.answers}>
-        <ol aria-label={tx("Chuỗi {code}", { code: i.code })} className="@container relative py-2 before:absolute before:inset-y-6 before:left-8 before:w-px before:bg-rule-2 @xl:before:left-9">
+        <ol ref={rail} aria-label={tx("Chuỗi {code}", { code: i.code })} className="@container relative py-2 before:absolute before:inset-y-6 before:left-8 before:w-px before:bg-rule-2 @xl:before:left-9">
           {all.map((m, k) => (
             <MessageItem key={m.message_id} m={untag(m)} now={now} head={k === 0 || all[k - 1].sender_id !== m.sender_id || all[k - 1].outgoing !== m.outgoing}
-              isReplyTarget={!!target && msgKey(target) === msgKey(m)} onReply={onTarget} live={!m.kept} liveReply bare fresh={news.has(m.message_id)}
-              extra={<>{k > 0 && !m.deleted && (answer?.message_id === m.message_id ? (
+              isReplyTarget={!!target && msgKey(target) === msgKey(m)} onReply={onTarget} live={!m.kept} liveReply bare fresh={news.has(m.message_id)} clamp={hold}
+              extra={<>{i.holding.includes(m.message_id) && (
+                <Hint side="bottom" text={tx("Tin chỉ tiếp nhận (kiểu “đã ghi nhận, có kết quả mình báo lại”): chưa tính là đã trả lời, chuỗi vẫn chờ câu trả lời thật")}>
+                  <span className={cn(PILL, "mr-1 bg-paper-3 text-ink-3")}><Hourglass aria-hidden />{tx("Tiếp nhận")}</span>
+                </Hint>
+              )}{k > 0 && !m.deleted && (answer?.message_id === m.message_id ? (
                 <span className={cn(PILL, "mr-1 bg-ok-wash text-ok")}><CheckCheck aria-hidden />{tx("Câu trả lời")}</span>
               ) : (
                 <Hint side="bottom" text={tx("Chốt tin này là câu trả lời của câu hỏi: chuỗi thành Đã chốt, không nhắc nữa, tin này hiện ở đầu chuỗi và trong Chép chuỗi")}>
@@ -183,6 +213,8 @@ export function Thread({ i, now, title, seenAt, target, onTarget, onClose, late,
           ))}
         </ol>
         </AttachThread.Provider>
+      </div>
+      <JumpDown show={far} onClick={toEnd} />
       </div>
     </>
   );

@@ -171,7 +171,7 @@ export function FlowRisks({ issue, target, open, onOpenChange, onRun, onScreens,
   const [turns, setTurns] = useState<Turn[]>([]);
   const check = useFlowCheck(issue, open, target);
   const data = check.data, error = check.error;
-  const feed = useFollow(turns);
+  const { ref: feedRef, onScroll: onFeedScroll } = useFollow(turns);
   const qa = useMutation({
     mutationFn: ({ q, advice }: { q: string; advice?: boolean }) => advice ? yt.flowAdvice(issue, "", target)
       : yt.flowAsk(issue, "", turns.filter((x) => x.a).slice(-12).map((x) => ({ q: x.q, a: x.a ?? "" })), q, target),
@@ -285,7 +285,7 @@ export function FlowRisks({ issue, target, open, onOpenChange, onRun, onScreens,
             <span className="flex-1 text-sm font-medium text-ink">{t("Hỏi AI")}</span>
             {turns.length > 0 && <span className="font-mono text-2xs tabular-nums text-ink-3">{turns.length}</span>}
           </div>
-          <div {...feed} className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto p-3">
+          <div ref={feedRef} onScroll={onFeedScroll} className="grid min-h-0 flex-1 grid-cols-1 content-start gap-3 overflow-y-auto p-3">
             {!turns.length && <p className="text-xs text-ink-3">{t("Hỏi về dòng #số, dán link Zeplin / spec, hoặc mô tả thêm luồng. Câu trả lời được gửi kèm khi render.")}</p>}
             {turns.map((x, i) => (
               <div key={i} className="grid grid-cols-1 gap-2">
