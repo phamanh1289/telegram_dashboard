@@ -979,7 +979,8 @@ export interface paths {
         put?: never;
         /**
          * Ai Deep
-         * @description Deep thinking on a combo (question to BE + BE's confirmation): a read-only AI Agent session.
+         * @description Deep thinking on a combo (question to BE + BE's confirmation): an AI Agent session, read-only unless
+         *     `edit` (Q&A's Đã chốt: it fixes what differs, and Vòng BE's relayed turns may edit too).
          */
         post: operations["ai_deep_api_ai_deep_post"];
         delete?: never;
@@ -2535,6 +2536,11 @@ export interface components {
              * @default
              */
             instruction: string;
+            /**
+             * Edit
+             * @default false
+             */
+            edit: boolean;
         };
         /** AiDraftRequest */
         AiDraftRequest: {

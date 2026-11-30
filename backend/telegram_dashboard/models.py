@@ -264,6 +264,7 @@ class AiDeepRequest(AboutMe):
     confirm_id: str
     project: str
     instruction: str = Field("", max_length=2000)
+    edit: bool = False  # Q&A's Đã chốt: the session fixes what differs from BE's answer (else read-only)
 
 
 class DeepItem(BaseModel):

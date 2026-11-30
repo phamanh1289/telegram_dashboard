@@ -308,6 +308,7 @@ export default {
   "nhập lại": "imported",
   "AI đọc câu hỏi và câu trả lời của BE, rồi soi code dự án: đã làm đúng chưa, còn thiếu gì, cần sửa gì.": "AI reads the question and BE's answer, then checks the project code: is it right, what's missing, what needs fixing.",
   "Đối chiếu BE": "Check vs BE",
+  "AI đọc câu hỏi và câu trả lời BE đã chốt, soi code dự án rồi sửa luôn chỗ lệch / chưa làm và chạy build/test.": "AI reads the question and BE's accepted answer, checks the project code, then fixes what differs or is missing and runs build/test.",
   "Đối chiếu BE lại": "Check vs BE again",
   "Đang đối chiếu BE": "Checking vs BE",
   "Đã đối chiếu BE": "Checked vs BE",
