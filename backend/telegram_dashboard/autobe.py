@@ -1,10 +1,12 @@
 """Vòng BE tự chạy: new tags from a sender with a rule go to AI Agent sessions on their own.
 
-- relay ("Tự chuyển trả lời vào phiên AI"): a tag answering a session's ask (up its reply chain, the "#REF-…" the ask
-  carries, or a "#QA…" thread the session holds) becomes that session's next turn, with the message attached. The turn
+- relay ("Tự chuyển trả lời vào phiên AI"): a tag answering a session's ask (the "#REF-…" of an open session, or a
+  "#QA…" thread one holds, up its reply chain or named in the tag itself when sent without a reply) becomes that
+  session's next turn, with the message attached. A code matching no session nor thread relays nothing. The turn
   may edit files only if the session already did (it was started in edit, or a turn was let edit): the user's own
   approval, never widened here. A session still running takes it once its turn ends (AgentRunner.on_idle). An answer
-  in a Q&A thread no open session holds opens a plan session on it (the question attached), on the project picked
+  in a Q&A thread no open session holds (a reply under its question, or naming its code when the group has the
+  question) opens a plan session on it (the question attached), on the project picked
   when the rule was made; the thread's next answers go on in that session.
 - agent ("Luôn giao AI Agent"): a sender's new tag opens a read-only (plan) session on the rule's project.
 
@@ -171,17 +173,18 @@ class AutoBe:
                     await self.s.db.write(self.s.store.auto_pending_add, task_id, [(m.chat_id, m.message_id)])
                     await self.flush(task_id)
                     continue
-                # no session yet: "agent" opens one on any tag, "relay" on an answer in a Q&A thread (with a project)
-                qa = any(codes(x.text) for x in chain) and rule["relay"].get("project")
+                # no session yet: "agent" opens one on any tag, "relay" on an answer in a Q&A thread (with a project):
+                # a reply under its question, or a tag naming the code of a thread the group has (its question attached)
+                qa = await self.qa_thread(m, chain) if rule.get("relay", {}).get("project") else []
                 opener = rule.get("agent") or (rule["relay"] if qa else None)
                 if opener and datetime.now(UTC) - m.date < AGENT_MAX_AGE:
-                    await self.open(m, opener, chain[1:] if qa else [])
+                    await self.open(m, opener, qa)
             except Exception as e:  # one tag failing never stops the others
                 self._fail(f"tin #{m.message_id} của {m.sender_name}", e)
 
     async def session_of(self, m: StoredMessage) -> tuple[str | None, list[StoredMessage]]:
-        """The open session whose ask this message answers: up its reply chain (kept copies first, else read live);
-        with the chain walked, `m` first."""
+        """The open session whose ask this message answers: its own codes, then up its reply chain (kept copies first,
+        else read live); with the chain walked, `m` first. A code counts only when an open session has it."""
         s = self.s
         chain: list[StoredMessage] = []
 
@@ -201,6 +204,14 @@ class AutoBe:
                 if task_id := await s.db.read(s.store.open_task_by_qa, code):
                     return task_id, chain
         return None, chain
+
+    async def qa_thread(self, m: StoredMessage, chain: list[StoredMessage]) -> list[StoredMessage]:
+        """The Q&A thread a tag answers, nearest first: up its reply chain when a message there names a code, else the
+        questions of the threads whose codes it names that the group has. [] when neither."""
+        if any(codes(x.text) for x in chain[1:]):
+            return chain[1:]
+        own = codes(m.text)
+        return await self.s.db.read(self.s.store.qa_questions, m.chat_id, own, m.message_id) if own else []
 
     def turn_flags(self, row: dict) -> tuple[bool, bool]:
         """(edit, mcp) for the session's next relay turn, from one read of its log. edit: started in edit, or a turn

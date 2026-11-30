@@ -100,12 +100,12 @@ export function AttachPick({ m }: { m: Message }) {
   return (
     <Menu.Root open={open} onOpenChange={toggle}>
       <Hint side="bottom" title={name || undefined} text={named && many
-        ? t("Chọn tin trong chuỗi Q&A (mặc định tick hết) rồi đính kèm vào phiên {name}: {where} có mã phiên đó.", { name: `${name}${named.title ? ` (${named.title})` : ""}`, where })
+        ? t("Chọn tin người khác trả lời, chưa gửi, trong chuỗi Q&A (mặc định tick hết) rồi đính kèm vào phiên {name}: {where} có mã phiên đó.", { name: `${name}${named.title ? ` (${named.title})` : ""}`, where })
         : named
         ? t("Bấm để đính kèm tin này vào phiên {name}: {where} có mã phiên đó.", { name: `${name}${named.title ? ` (${named.title})` : ""}`, where })
         : parent.isFetching ? t("Đang đọc chuỗi trả lời tìm mã phiên #REF-… / #QA…")
         : parent.isError ? errorText(parent.error, { not_connected: t("Chưa kết nối Telegram"), message_not_found: t("Không tìm thấy tin gốc") }, t("Không đọc được chuỗi trả lời")).trim()
-        : many ? t("Chọn các tin trả lời của chuỗi Q&A (mặc định tick hết) rồi chọn phiên AI Agent để đính kèm vào lượt nhắn tiếp.")
+        : many ? t("Chọn các tin người khác trả lời, chưa gửi, của chuỗi Q&A (mặc định tick hết) rồi chọn phiên AI Agent để đính kèm vào lượt nhắn tiếp.")
         : t("Đính kèm tin này vào lượt nhắn tiếp của một phiên AI Agent. Tin (hoặc tin nào trong chuỗi trả lời) có mã #REF-… thì tự vào đúng phiên đó.")}>
         <Menu.Trigger aria-label={name ? t("Đính kèm vào phiên {name}", { name }) : t("Đính kèm vào phiên AI")} aria-busy={parent.isFetching}
           onClick={(e) => e.stopPropagation()} onPointerEnter={() => setPeek(true)} onFocus={() => setPeek(true)}
@@ -128,15 +128,17 @@ export function AttachPick({ m }: { m: Message }) {
   );
 }
 
-/** `pin`: the session the reply chain names (even Done), first. `chain`: the Q&A thread's replies, each with a tick
- *  (all ticked at first; the clicked message too when it is the question). */
+/** `pin`: the session the reply chain names (even Done), first. `chain`: the Q&A thread's replies still to hand on, each
+ *  with a tick (all ticked at first): others' answers (not yours) not yet sent with a session turn ("Đã gửi"). */
 function AttachList({ m, pin, chain }: { m: Message; pin?: Task; chain: readonly Message[] | null }) {
   const t = useT();
   const qc = useQueryClient();
-  const items = useMemo(() => chain ? [...(chain.some((x) => x.message_id === m.message_id) ? [] : [m]), ...chain].filter((x) => !x.deleted) : [m], [chain, m]);
+  const sent = useQuery(sentQuery).data;
+  const items = useMemo(() => chain ? [...(chain.some((x) => x.message_id === m.message_id) ? [] : [m]), ...chain]
+    .filter((x) => !x.deleted && !x.outgoing && !sent?.[msgKey(x)]?.length) : [m], [chain, m, sent]);
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set()); // unticked message IDs
   const ms = items.filter((x) => !off.has(x.message_id));
-  const sentTo = useQuery(sentQuery).data?.[msgKey(m)] ?? []; // sessions a turn carrying this message already went to
+  const sentTo = sent?.[msgKey(m)] ?? []; // sessions a turn carrying this message already went to
   const tasks = useQuery({ ...taskListQuery, enabled: !(pin && chain) }).data ?? [];
   // The chain names its session: the picked messages go there, no other session to choose from.
   const open = pin && chain ? [pin] : [...(pin ? [pin] : []), ...tasks.filter((tk) => tk.mode !== "terminal" && !tk.handled && tk.id !== pin?.id)
@@ -145,12 +147,12 @@ function AttachList({ m, pin, chain }: { m: Message; pin?: Task; chain: readonly
   const tick = (on: boolean) => on ? <SquareCheck className="size-4 shrink-0 text-hl-2" aria-hidden /> : <Square className="size-4 shrink-0" aria-hidden />;
   return (
     <div className="grid w-80 grid-cols-1 gap-0.5">
-            <p className="px-2.5 pt-1 pb-0.5 text-xs text-ink-3">{ms.length === 1 ? t("Đính kèm {id} vào phiên", { id: `#${ms[0].message_id}` }) : t("Đính kèm {n} tin vào phiên", { n: ms.length })}</p>
-            {chain && (
+            <p className="px-2.5 pt-1 pb-0.5 text-xs text-ink-3">{!items.length ? t("Không còn tin trả lời nào của người khác chưa gửi vào phiên") : ms.length === 1 ? t("Đính kèm {id} vào phiên", { id: `#${ms[0].message_id}` }) : t("Đính kèm {n} tin vào phiên", { n: ms.length })}</p>
+            {chain && items.length > 0 && (
               <>
                 <Menu.CheckboxItem checked={!off.size} onCheckedChange={(on) => setOff(new Set(on ? [] : items.map((x) => x.message_id)))} className={cn("flex items-center gap-2 text-sm text-ink-2", MENU_ITEM)}>
                   {tick(!off.size)}
-                  <span className="min-w-0 flex-1">{items.length > MAX_REFS ? t("Mọi tin trả lời trong chuỗi ({n} tin, tối đa {max})", { n: items.length, max: MAX_REFS }) : t("Mọi tin trả lời trong chuỗi ({n} tin)", { n: items.length })}</span>
+                  <span className="min-w-0 flex-1">{items.length > MAX_REFS ? t("Mọi tin trả lời chưa gửi ({n} tin, tối đa {max})", { n: items.length, max: MAX_REFS }) : t("Mọi tin trả lời chưa gửi ({n} tin)", { n: items.length })}</span>
                 </Menu.CheckboxItem>
                 <div className="grid max-h-60 grid-cols-1 overflow-y-auto">
                   {items.map((x) => {
