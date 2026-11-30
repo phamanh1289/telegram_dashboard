@@ -50,6 +50,12 @@ export const findSession = (ts: Task[] | undefined, tails: string[]) =>
 /** The replies of the Q&A thread a row sits in (Q&A page, not the question): the clip's menu can attach them all at once. */
 export const AttachThread = createContext<readonly Message[] | null>(null);
 
+/** A Q&A thread's replies still to hand on (the clicked row too, if not one of them): others' answers (not yours)
+ *  not yet sent with a session turn (the "Đã gửi" label). `sent`: sentQuery's map. */
+const unsent = (chain: readonly Message[], m: Message, sent?: Record<string, string[]>) =>
+  [...(chain.some((x) => x.message_id === m.message_id) ? [] : [m]), ...chain]
+    .filter((x) => !x.deleted && !x.outgoing && !sent?.[msgKey(x)]?.length);
+
 /** Every attach from a message row (session chip, clip, its menu) lands here: a message is attached to be built on,
  *  so a read-only (plan) session's next turn gets "Cho sửa code" ticked. An answer (not yours) in a Q&A thread whose
  *  code names a role ("#QA_PO_…") adds "PO đã confirm" to the prompt (the chain read is cached from the clip's hover). */
@@ -80,7 +86,7 @@ export function AttachPick({ m }: { m: Message }) {
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState<Task>(); // the session the chain names, first in the menu
   const chain = useContext(AttachThread);
-  const many = !!chain && chain.length > 1; // in a Q&A thread the menu always opens: one message or the whole thread
+  const many = !!chain && chain.length > 1; // a Q&A thread: the menu lists its unsent replies, unless one is left
   // Hovering (or focusing) the clip walks the reply chain once for a session / Q&A code (cached, shared with AnswersFor).
   const [peek, setPeek] = useState(false);
   const own = useMemo(() => sessionTails(m.text), [m.text]);
@@ -92,15 +98,20 @@ export function AttachPick({ m }: { m: Message }) {
     : parent.data?.at === m.reply_to_id ? t("tin gốc nó trả lời") : t("tin #{id} trong chuỗi trả lời", { id: parent.data?.at ?? "" });
   const toggle = (next: boolean) => {
     if (!next) return setOpen(false);
-    const go = (t: Task | undefined) => (t && !many ? attachTo(qc, t, [m]) : (setPin(t), setOpen(true)));
-    if (named) return go(named);
-    void Promise.all([qc.fetchQuery(chainQuery(qc, m)), qc.ensureQueryData(taskListQuery)]).catch(() => undefined)
-      .then((r) => go(r ? findSession(r[1], r[0].tails) : undefined));
+    // The session is known and one message is left to send (the only unsent reply of the thread): straight to it.
+    const go = (t: Task | undefined, sent?: Record<string, string[]>) => {
+      const ms = many ? unsent(chain, m, sent) : [m];
+      return t && ms.length === 1 ? attachTo(qc, t, ms) : (setPin(t), setOpen(true));
+    };
+    const sent = many ? qc.ensureQueryData(sentQuery).catch(() => undefined) : Promise.resolve(undefined);
+    if (named) return void sent.then((s) => go(named, s));
+    void Promise.all([qc.fetchQuery(chainQuery(qc, m)), qc.ensureQueryData(taskListQuery), sent]).catch(() => undefined)
+      .then((r) => go(r ? findSession(r[1], r[0].tails) : undefined, r?.[2]));
   };
   return (
     <Menu.Root open={open} onOpenChange={toggle}>
       <Hint side="bottom" title={name || undefined} text={named && many
-        ? t("Chọn tin người khác trả lời, chưa gửi, trong chuỗi Q&A (mặc định tick hết) rồi đính kèm vào phiên {name}: {where} có mã phiên đó.", { name: `${name}${named.title ? ` (${named.title})` : ""}`, where })
+        ? t("Chọn tin người khác trả lời, chưa gửi, trong chuỗi Q&A (mặc định tick hết; còn một tin thì đính kèm luôn) rồi đính kèm vào phiên {name}: {where} có mã phiên đó.", { name: `${name}${named.title ? ` (${named.title})` : ""}`, where })
         : named
         ? t("Bấm để đính kèm tin này vào phiên {name}: {where} có mã phiên đó.", { name: `${name}${named.title ? ` (${named.title})` : ""}`, where })
         : parent.isFetching ? t("Đang đọc chuỗi trả lời tìm mã phiên #REF-… / #QA…")
@@ -128,14 +139,13 @@ export function AttachPick({ m }: { m: Message }) {
   );
 }
 
-/** `pin`: the session the reply chain names (even Done), first. `chain`: the Q&A thread's replies still to hand on, each
- *  with a tick (all ticked at first): others' answers (not yours) not yet sent with a session turn ("Đã gửi"). */
+/** `pin`: the session the reply chain names (even Done), first. `chain`: the Q&A thread, its `unsent` replies listed
+ *  each with a tick (all ticked at first). */
 function AttachList({ m, pin, chain }: { m: Message; pin?: Task; chain: readonly Message[] | null }) {
   const t = useT();
   const qc = useQueryClient();
   const sent = useQuery(sentQuery).data;
-  const items = useMemo(() => chain ? [...(chain.some((x) => x.message_id === m.message_id) ? [] : [m]), ...chain]
-    .filter((x) => !x.deleted && !x.outgoing && !sent?.[msgKey(x)]?.length) : [m], [chain, m, sent]);
+  const items = useMemo(() => chain ? unsent(chain, m, sent) : [m], [chain, m, sent]);
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set()); // unticked message IDs
   const ms = items.filter((x) => !off.has(x.message_id));
   const sentTo = sent?.[msgKey(m)] ?? []; // sessions a turn carrying this message already went to

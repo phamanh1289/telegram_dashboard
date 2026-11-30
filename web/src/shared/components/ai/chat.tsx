@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, Bug, Check, CheckCircle2, CircleAlert, Code, FileSearch, ListChecks, Loader2, type LucideIcon, PenLine, ScrollText, Square } from "lucide-react";
-import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Mention } from "@/shared/components/mention";
 import { Button } from "@/shared/components/ui/button";
 import { Hint } from "@/shared/components/ui/hint";
@@ -9,7 +9,7 @@ import { type Key, useT } from "@/shared/lib/i18n";
 import { copyText } from "@/shared/lib/notifications";
 import { mascotUrl, ROLE_MASCOTS } from "@/shared/lib/mascot";
 import { useMascot } from "@/shared/lib/prefs";
-import { cn } from "@/shared/lib/utils";
+import { cn, smooth } from "@/shared/lib/utils";
 
 // The AI chat look every AI feature shares (AI Agent, Trợ lý AI of a tag, YouTrack AI): the ask in a bubble, the AI
 // thinking / writing, the result card, the prompt box pinned under the feed. A new AI feature builds from these.
@@ -397,18 +397,38 @@ export function AiPromptBox({ value, onChange, onSend, onModEnter, running, onSt
 }
 
 /** Keeps a scrolling feed at its bottom as `trigger` changes (content arrives), unless the reader scrolled up; a change of
- *  `reset` (a new ask) follows again. */
-export function useFollow(trigger: unknown, reset?: unknown) {
+ *  `reset` (a new ask) follows again. Optional, for a feed of rows: `content` on the rows (mounted with the feed) keeps
+ *  it at the bottom while they grow after paint (photos, chips); `far` (scrolled up more than a screen) shows a
+ *  `JumpDown` that calls `toEnd`; `hold()` stops following until the reader scrolls back down (a row opening its text). */
+export function useFollow<C extends HTMLElement = HTMLElement>(trigger: unknown, reset?: unknown) {
   const ref = useRef<HTMLDivElement>(null);
+  const content = useRef<C>(null);
   const stick = useRef(true);
-  useEffect(() => { stick.current = true; }, [reset]); // before the scroll below: effects run in order
+  const held = useRef(false); // hold() until the box leaves the bottom: scroll events already queued must not re-stick it
+  const [far, setFar] = useState(false);
+  useEffect(() => { stick.current = true; held.current = false; }, [reset]); // before the scroll below: effects run in order
   useEffect(() => {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [trigger, reset]);
+  useEffect(() => {
+    const el = ref.current, rows = content.current;
+    if (!el || !rows) return;
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(rows);
+    ro.observe(el); // the box itself shrinks too (a bar opening above it)
+    return () => ro.disconnect();
+  }, []);
+  const hold = useCallback(() => { stick.current = false; held.current = true; }, []);
   return {
-    ref,
-    onScroll: (e: React.UIEvent<HTMLElement>) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; },
+    ref, content, far, hold,
+    onScroll: (e: React.UIEvent<HTMLElement>) => {
+      const el = e.currentTarget, gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (!held.current) stick.current = gap < 40;
+      else if (gap >= 40) held.current = false;
+      setFar(gap > el.clientHeight);
+    },
+    toEnd: () => ref.current?.scrollTo({ top: ref.current.scrollHeight, behavior: smooth() }),
   };
 }
 

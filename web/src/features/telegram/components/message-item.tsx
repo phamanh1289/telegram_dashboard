@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, Check, CheckCheck, CornerDownRight, PenLine, Pin, RotateCcw, Star, Users } from "lucide-react";
+import { AlarmClock, Check, CheckCheck, ChevronDown, CornerDownRight, PenLine, Pin, RotateCcw, Star, Users } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/shared/components/avatar";
 import { Feat, FEATS } from "@/shared/components/ui/feat";
@@ -37,6 +37,7 @@ export type MessageItemProps = {
   fresh?: boolean; // arrived since you last looked (Q&A threads): a "Mới" pill
   bare?: boolean; // Q&A thread: no ID, "trả lời #…" or #QA badge (the order is the chain, the thread names its code)
   extra?: React.ReactNode; // a page's own control before the row actions (Q&A: "Chốt" this answer)
+  clamp?: () => void; // Q&A thread: a long text shows its first lines with "Xem thêm"; called when it opens (stable)
   picked?: boolean; // in the to-do list's multi-selection
   onPick?: (m: Message) => void; // Shift+click: add to / drop from the selection
 };
@@ -56,7 +57,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
 });
 
 function MessageRow({
-  m, head, clock, now, focused, groupTitle, isReplyTarget, tasks, onReply, live, liveReply, fresh, bare, extra, picked, onPick,
+  m, head, clock, now, focused, groupTitle, isReplyTarget, tasks, onReply, live, liveReply, fresh, bare, extra, clamp, picked, onPick,
 }: MessageItemProps) {
   const t = useT();
   const [showContext, setShowContext] = useState(false);
@@ -110,7 +111,7 @@ function MessageRow({
           </div>
         </div>
         <RowMedia m={m} />
-        {m.text && <MessageText m={m} dim={quiet || m.outgoing} />}
+        {m.text && <MessageText m={m} dim={quiet || m.outgoing} clamp={clamp} />}
         {/* inside the row: a click on a context line (to read / select it) must not open the reply panel */}
         <Fold open={showContext}><div onClick={(e) => e.stopPropagation()}><ContextPanel m={m} reveal={showContext} /></div></Fold>
       </div>
@@ -298,11 +299,46 @@ export function revealMessage(root: ParentNode | null | undefined, id: string) {
   return true;
 }
 
-function MessageText({ m, dim }: { m: Message; dim: boolean }) {
+/** `clamp`: past CLAMP lines the text fades out over a "Xem thêm"; opening animates max-height to the text's height
+ *  (kept current on a width change), shutting back to CLAMP brings its top into view. */
+function MessageText({ m, dim, clamp }: { m: Message; dim: boolean; clamp?: () => void }) {
+  const t = useT();
   const body = useMemo(() => richText(m), [m]);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [over, setOver] = useState(false); // taller than CLAMP
+  const [full, setFull] = useState<number | null>(null); // open: the text's height
+  useEffect(() => {
+    const el = ref.current;
+    if (!clamp || !el) return;
+    const ro = new ResizeObserver(() => (full === null ? setOver(el.scrollHeight > el.clientHeight + 1) : setFull(el.scrollHeight)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [clamp, full === null]); // eslint-disable-line react-hooks/exhaustive-deps -- re-observe on open / shut, not per height
+  const shut = !!clamp && full === null;
+  const toggle = () => {
+    const el = ref.current;
+    if (!el) return;
+    if (full === null) { clamp?.(); setFull(el.scrollHeight); return; }
+    setFull(null);
+    el.scrollIntoView({ block: "nearest", behavior: smooth() });
+  };
   return (
-    <p className={cn("whitespace-pre-wrap break-words text-md leading-[1.55]", dim ? "text-ink-2" : "text-ink")}>
-      {body}
-    </p>
+    <>
+      <p ref={ref} style={full === null ? undefined : { maxHeight: full }}
+        className={cn("whitespace-pre-wrap break-words text-md leading-[1.55]", dim ? "text-ink-2" : "text-ink",
+          clamp && "overflow-hidden transition-[max-height] duration-(--dur-short) ease-(--ease-out)", shut && CLAMP,
+          shut && over && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-3lh),transparent)]")}>
+        {body}
+      </p>
+      {clamp && over && (
+        <button type="button" aria-expanded={full !== null} onClick={toggle}
+          className="mt-1 inline-flex items-center gap-1 rounded-sm text-xs font-medium text-hl-2 transition-colors duration-(--dur-micro) hover:text-hl">
+          <ChevronDown className={cn("size-3.5 transition-transform duration-(--dur-short) ease-(--ease-out)", full !== null && "rotate-180")} aria-hidden />
+          {full === null ? t("Xem thêm") : t("Thu gọn")}
+        </button>
+      )}
+    </>
   );
 }
+/** A clamped text's first lines (`MessageText`). */
+const CLAMP = "max-h-[12lh]";

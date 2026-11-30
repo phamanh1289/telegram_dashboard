@@ -2,7 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown, ArrowLeft, CheckCheck, Ellipsis, MessageSquare, RotateCw, Search, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCheck, Ellipsis, MessageSquare, RotateCw, Search, Sparkles, Trash2 } from "lucide-react";
 import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useChats } from "@/features/telegram/components/chat-list";
 import { MessageItem, revealMessage } from "@/features/telegram/components/message-item";
@@ -13,6 +13,7 @@ import { Dropdown } from "@/shared/components/ui/dropdown";
 import { Empty } from "@/shared/components/ui/empty";
 import { ConfirmDialog } from "@/shared/components/ui/dialog";
 import { Hint } from "@/shared/components/ui/hint";
+import { JumpDown } from "@/shared/components/ui/jump-down";
 import { PurgeChat } from "@/features/telegram/components/purge-chat";
 import { useChatMessages, type View } from "@/features/telegram/hooks/use-chat-messages";
 import { ApiError, errorText, type Message } from "@/shared/lib/api";
@@ -269,15 +270,7 @@ export function MessageList({
           ))}
         </ol>
       </div>
-      {far && (
-        <Hint side="bottom" text={t("Xuống tin mới nhất")}>
-          <Button size="icon" variant="outline" aria-label={t("Xuống tin mới nhất")}
-            className="absolute right-4 bottom-4 rounded-full shadow-pop animate-in fade-in-0 duration-(--dur-short)"
-            onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: smooth() })}>
-            <ArrowDown />
-          </Button>
-        </Hint>
-      )}
+      <JumpDown show={far} onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: smooth() })} />
       </div>
       <ConfirmDialog open={confirmAll} onOpenChange={setConfirmAll} tone="default" icon={CheckCheck}
         title={t("Đánh dấu tất cả là đã xử lý?")} confirmLabel={t("Xong tất cả")}
