@@ -85,6 +85,7 @@ def test_be_answers_go_on_in_their_session_and_agent_rule_opens_one(tmp_path, mo
         tag(msg(10, "@me Mình đã nhận lỗi, BE đang kiểm tra, có kết quả mình phản hồi", sender="77", reply=2))
         tag(msg(4, "@me ngoài lề", sender="66", reply=2))  # no relay rule for 66: stays a tag
         tag(msg(5, "@me cũng ngoài lề", sender="77"))  # no session up its chain
+        tag(msg(13, f"@me reason_group có rồi {ref}", sender="77"))  # names the code but replies to nothing
         assert len(turns(t["id"])) == 2
         # a holding reply runs nothing: the session says it waits for the real answer
         tag(msg(11, "mình đã nhận thêm thông tin, BE đang xem tiếp.\n\n#BE511", sender="77", reply=2))
@@ -150,6 +151,8 @@ def test_be_answers_go_on_in_their_session_and_agent_rule_opens_one(tmp_path, mo
         assert "field X có rồi" in first and "[#20] Bạn" in first and "#QA_BE_123" in first
         tag(msg(22, "@me thêm: field Y cũng có", sender="77", reply=20))
         assert len(tasks()) == 2 and "[#22] U77" in turns(q["id"], 2)[-1]["text"]
+        tag(msg(23, "@me field Z có rồi #QA_BE_456", sender="77"))  # a Q&A code without a reply opens nothing
+        assert len(tasks()) == 2
 
         # Xóa dữ liệu nhóm: the sessions holding the group's messages go with it (row, log, result)
         log = cfg.data_dir / "tasks" / f"{t['id']}.log.jsonl"

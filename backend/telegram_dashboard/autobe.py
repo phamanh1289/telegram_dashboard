@@ -1,7 +1,8 @@
 """Vòng BE tự chạy: new tags from a sender with a rule go to AI Agent sessions on their own.
 
-- relay ("Tự chuyển trả lời vào phiên AI"): a tag answering a session's ask (up its reply chain, the "#REF-…" the ask
-  carries, or a "#QA…" thread the session holds) becomes that session's next turn, with the message attached. The turn
+- relay ("Tự chuyển trả lời vào phiên AI"): a tag replying to a session's ask (up its reply chain, the "#REF-…" the ask
+  carries, or a "#QA…" thread the session holds) becomes that session's next turn, with the message attached. Only a
+  reply counts: a code in the tag itself, sent without a reply, relays nothing (it stays a tag). The turn
   may edit files only if the session already did (it was started in edit, or a turn was let edit): the user's own
   approval, never widened here. A session still running takes it once its turn ends (AgentRunner.on_idle). An answer
   in a Q&A thread no open session holds opens a plan session on it (the question attached), on the project picked
@@ -172,7 +173,7 @@ class AutoBe:
                     await self.flush(task_id)
                     continue
                 # no session yet: "agent" opens one on any tag, "relay" on an answer in a Q&A thread (with a project)
-                qa = any(codes(x.text) for x in chain) and rule["relay"].get("project")
+                qa = any(codes(x.text) for x in chain[1:]) and rule["relay"].get("project")
                 opener = rule.get("agent") or (rule["relay"] if qa else None)
                 if opener and datetime.now(UTC) - m.date < AGENT_MAX_AGE:
                     await self.open(m, opener, chain[1:] if qa else [])
@@ -180,8 +181,8 @@ class AutoBe:
                 self._fail(f"tin #{m.message_id} của {m.sender_name}", e)
 
     async def session_of(self, m: StoredMessage) -> tuple[str | None, list[StoredMessage]]:
-        """The open session whose ask this message answers: up its reply chain (kept copies first, else read live);
-        with the chain walked, `m` first."""
+        """The open session whose ask this message replies to: up its reply chain (kept copies first, else read live),
+        `m`'s own codes not counted; with the chain walked, `m` first."""
         s = self.s
         chain: list[StoredMessage] = []
 
@@ -195,6 +196,8 @@ class AutoBe:
 
         async for x in chain_walk(fetch, m.message_id, CHAIN_MAX):
             chain.append(x)
+            if len(chain) == 1:  # the tag itself: only what it replies to counts
+                continue
             if (r := REF.search(x.text)) and (task_id := await s.db.read(s.store.open_task_by_ref, r[1])):
                 return task_id, chain
             for code in codes(x.text):
