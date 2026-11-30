@@ -448,15 +448,17 @@ def create_app(
 
     @app.post("/api/ai/deep")
     async def ai_deep(body: AiDeepRequest, request: Request) -> dict:
-        """Deep thinking on a combo (question to BE + BE's confirmation): a read-only AI Agent session."""
+        """Deep thinking on a combo (question to BE + BE's confirmation): an AI Agent session, read-only unless
+        `edit` (Q&A's Đã chốt: it fixes what differs, and Vòng BE's relayed turns may edit too)."""
         s = S(request)
         if not s.agent.available:
             raise ApiError(422, "ai_agent_missing")
         fetch = _live_fetch(request)
         prompt, title = await s.ai.deep(body.chat_id, body.question_id, body.confirm_id, body.project,
-                                        body.instruction, fetch=fetch)  # fmt: skip
+                                        body.instruction, fetch=fetch, edit=body.edit)  # fmt: skip
         task_id = new_task_id()
-        await start_task(s, task_id, body.chat_id, int(body.confirm_id), body.project, prompt, "plan",
+        await start_task(s, task_id, body.chat_id, int(body.confirm_id), body.project, prompt,
+                         "edit" if body.edit else "plan",
                          kind="deep", title=title, about=body,
                          refs=[(body.chat_id, body.question_id), (body.chat_id, body.confirm_id)])  # fmt: skip
         return {"id": task_id}

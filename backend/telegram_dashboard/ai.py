@@ -13,6 +13,7 @@ from . import ai_run, gitops, provider_cmds, providers
 from .ai_prompts import (
     ANSWER_TASK,
     DEEP_BATCH_TASK,
+    DEEP_EDIT_TASK,
     DEEP_TASK,
     DRAFT_TASK,
     LANG_RULE,
@@ -398,9 +399,11 @@ class AiService:
         project: str,
         instruction: str = "",
         fetch=None,
+        *,
+        edit: bool = False,
     ) -> tuple[str, str]:
         """Deep thinking on a combo: a question to BE + BE's confirmation, to trace through `project`.
-        Returns (prompt, title) for an AI Agent session (read-only). No
+        Returns (prompt, title) for an AI Agent session (read-only, or `edit`: it fixes what differs). No
         tracking gate. `fetch(chat_id, ids)`: reads messages not stored."""
         if not await self.db.read(self.store.has_project, project):
             raise ApiError(404, "project_not_found")
@@ -428,7 +431,7 @@ class AiService:
         def one(m):
             return {**who(m), "text": m.text, **_links(m)}
 
-        task = _deep_task(DEEP_TASK, instruction)
+        task = _deep_task(DEEP_EDIT_TASK if edit else DEEP_TASK, instruction)
         user = (
             f"{task}\n<question>\n{data_json(one(by_id[q]))}\n</question>"
             f"\n<confirm>\n{data_json(one(by_id[c]))}\n</confirm>"

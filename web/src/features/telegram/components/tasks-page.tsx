@@ -110,6 +110,7 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
   const q = useTaskLog(id, running);
   const items = q.data?.items;
   const blocks = useMemo(() => groupEvents(items ?? []), [items]);
+  const lastShown = blocks.findLast((b) => b.kind === "event" && b.ev.kind === "result"); // its Trạng thái lists the Q&A codes
   const last = items?.at(-1);
   const turns = (items ?? []).filter((e) => e.kind === "result");
   const spent = turns.reduce((n, e) => n + (e.cost ?? 0), 0);
@@ -132,7 +133,7 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
       <ul aria-label={tt("Hội thoại với AI")} className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {blocks.map((b, i) => b.kind === "tools"
           ? <li key={i} className="animate-in fade-in-0 duration-(--dur-short)"><ToolGroup steps={b.steps} live={running && i === blocks.length - 1} /></li>
-          : <EventItem key={i} ev={b.ev} took={b.took} tools={b.tools} />)}
+          : <EventItem key={i} ev={b.ev} took={b.took} tools={b.tools} latest={b === lastShown} />)}
         {q.isPending && <li><Skeleton className="h-8 w-2/3" /></li>}
         {q.isError && (
           <li role="alert" className="flex items-center gap-2 px-1 text-xs text-error">

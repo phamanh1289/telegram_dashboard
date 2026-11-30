@@ -27,7 +27,7 @@ export { type Verdict, VERDICT_ORDER, verdictsOf };
 
 // The answer to check, plus the question when the caller already knows it (a Briefing item cites both).
 // Module state: rows, context panels, Digest rows and Briefing items open the one dialog.
-type Target = { m: Message; q?: string };
+type Target = { m: Message; q?: string; edit?: boolean }; // edit: Q&A's Đã chốt, the session fixes what differs
 let target: Target | null = null;
 const subs = new Set<() => void>();
 const open = (t: Target | null) => { target = t; subs.forEach((f) => f()); };
@@ -38,6 +38,7 @@ const useDeepTaskAt = (chatId: string, messageId: string | undefined) => useSess
 export const useDeepTask = (m: Message) => useDeepTaskAt(m.chat_id, m.message_id);
 
 const HINT: Key = "AI đọc câu hỏi và câu trả lời của BE, rồi soi code dự án: đã làm đúng chưa, còn thiếu gì, cần sửa gì.";
+const HINT_EDIT: Key = "AI đọc câu hỏi và câu trả lời BE đã chốt, soi code dự án rồi sửa luôn chỗ lệch / chưa làm và chạy build/test.";
 
 /** Row button: check this message (BE's answer) against the code. Any message: a reply's question is picked for you. */
 export function DeepPick({ m, className }: { m: Message; className?: string }) {
@@ -110,8 +111,8 @@ export function DeepAnswerAction({ m, q, className }: { m: Message; q: string; c
   if (t) return <TaskChip t={t} className={className} />;
   if (!code) return null;
   return (
-    <Hint side="bottom" title={tt("Đối chiếu BE")} text={tt(HINT)}>
-      <Button type="button" size="xs" variant="ghost" className={className} onClick={() => open({ m, q })}>
+    <Hint side="bottom" title={tt("Đối chiếu BE")} text={tt(HINT_EDIT)}>
+      <Button type="button" size="xs" variant="ghost" className={className} onClick={() => open({ m, q, edit: true })}>
         <BrainCircuit aria-hidden /> {tt("Đối chiếu BE")}
       </Button>
     </Hint>
@@ -126,7 +127,7 @@ const body = (m: Message) => m.text || (m.media_kind ? `[${m.media_kind === "pho
 export function DeepThinking() {
   const t = useTarget();
   useDoneNotice();
-  return t ? <DeepDialog key={`${t.m.chat_id}:${t.m.message_id}`} c={t.m} preset={t.q} onClose={() => open(null)} /> : null;
+  return t ? <DeepDialog key={`${t.m.chat_id}:${t.m.message_id}`} c={t.m} preset={t.q} edit={t.edit} onClose={() => open(null)} /> : null;
 }
 
 // Bulk checks started from the page (id -> group title): when one ends with the page no longer showing it, say so.
@@ -557,7 +558,7 @@ function Said({ m, label, tone, action, children }: {
   );
 }
 
-function DeepDialog({ c, preset, onClose }: { c: Message; preset?: string; onClose: () => void }) {
+function DeepDialog({ c, preset, edit = false, onClose }: { c: Message; preset?: string; edit?: boolean; onClose: () => void }) {
   // Question candidates, live: the known question (however old) first, then the messages right before the answer.
   const tt = useT();
   const known = preset ?? c.reply_to_id;
@@ -581,12 +582,12 @@ function DeepDialog({ c, preset, onClose }: { c: Message; preset?: string; onClo
   const docTag = useDocTag("ai", note, setNote); // "#": a library document for the AI to read
   const qc = useQueryClient();
   const chooseProject = (p: string) => { setProject(p); setPref("agentProject", p); };
-  // A read-only AI Agent session, followed here like the bulk page (scene, then the answer); closing leaves it running.
+  // An AI Agent session (read-only unless `edit`), followed here like the bulk page (scene, then the answer); closing leaves it running.
   const [taskId, setTaskId] = useState<string | null>(null);
   const dr = useDeepRun(taskId);
   const run = useMutation({
     mutationFn: () => api<{ id: string }>("/ai/deep", { method: "POST",
-      json: { chat_id: c.chat_id, question_id: qId, confirm_id: c.message_id, project, instruction: note.trim(), ...aboutMe() } }),
+      json: { chat_id: c.chat_id, question_id: qId, confirm_id: c.message_id, project, instruction: note.trim(), edit, ...aboutMe() } }),
     onSuccess: async ({ id }) => { setTaskId(id); await qc.invalidateQueries({ queryKey: ["tasks"] }); },
   });
   const close = () => {
@@ -602,7 +603,7 @@ function DeepDialog({ c, preset, onClose }: { c: Message; preset?: string; onClo
       <DialogContent className={cn("ai-in flex max-h-[calc(100dvh-2.5rem)] flex-col gap-4", taskId ? "sm:max-w-3xl" : "sm:max-w-xl")}>
         <div className="grid gap-1">
           <DialogTitle className="flex items-center gap-2"><BrainCircuit className="size-4 text-ink-3" aria-hidden /> {tt("Đối chiếu BE")}</DialogTitle>
-          <DialogDescription>{tt(HINT)}</DialogDescription>
+          <DialogDescription>{tt(edit ? HINT_EDIT : HINT)}</DialogDescription>
         </div>
 
         {taskId ? (

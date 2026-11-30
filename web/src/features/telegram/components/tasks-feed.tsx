@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, ChevronDown, ExternalLink, Info, Loader2, Paperclip, Send, Zap } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ExternalLink, Hourglass, Info, Loader2, Paperclip, Send, Zap } from "lucide-react";
 import { createContext, memo, type ReactNode, use, useMemo, useState } from "react";
 import { AiResultCard, dur, UserBubble } from "@/shared/components/ai/chat";
 import type { TaskEvent } from "@/shared/components/ai/steps";
@@ -14,7 +14,8 @@ import { api, ApiError, errorText, type Outbox, type Task } from "@/shared/lib/a
 import { type Attached, chatByTitle, chatTitle, parseAttachments, splitAttachments } from "@/features/telegram/lib/attach";
 import { t as tNow, tMaybe, useT } from "@/shared/lib/i18n";
 import { openQa, sessionId } from "@/features/telegram/lib/inbox";
-import { answeredAfter, qaQuery, thread } from "@/features/telegram/lib/qa";
+import { answeredAfter, askAnswered, qaQuery, refOf, thread } from "@/features/telegram/lib/qa";
+import { PILL } from "@/features/telegram/components/qa/bits";
 import { toast } from "@/shared/lib/notifications";
 import { rememberQaGroup } from "@/features/telegram/lib/qa-recent";
 import { timeLabel } from "@/shared/lib/time";
@@ -157,7 +158,8 @@ function UserTurn({ text, code, at, auto }: { text: string; code?: string; at?: 
 
 /** One turn's text, prompt or result. Memoised on the event itself (the log keeps old event objects while it grows), so
  *  the 1.5s poll doesn't re-parse every Markdown block of the session. */
-export const EventItem = memo(function EventItem({ ev, took, tools }: { ev: TaskEvent; took?: number; tools?: number }) {
+/** `latest`: the session's newest result (its Trạng thái is the session's now): only it lists the Q&A codes. */
+export const EventItem = memo(function EventItem({ ev, took, tools, latest = true }: { ev: TaskEvent; took?: number; tools?: number; latest?: boolean }) {
   const t = useT();
   if (ev.kind === "user") return <li><UserTurn text={ev.text} code={ev.code} at={ev.at} auto={ev.auto} /></li>;
   if (ev.kind === "result") {
@@ -168,7 +170,7 @@ export const EventItem = memo(function EventItem({ ev, took, tools }: { ev: Task
           title={<>{ev.error ? t("Có lỗi") : t("Kết quả")}<Stamp at={ev.at} className="ml-auto text-2xs font-normal text-ink-3" /></>}>
           {/* an error is the app's own wording ("Đã dừng."): in the UI language when it has one */}
           {ev.text && <Markdown asks text={ev.error ? tMaybe(ev.text) : st ? st.body : ev.text} className={cn(AI_TEXT, "text-ink")} />}
-          {st && <StateCard s={st} waits={ev.waits} />}
+          {st && <StateCard s={st} waits={ev.waits} qa={latest && <SessionQa />} />}
           {took !== undefined && <TurnTimeline took={took} tools={tools ?? 0} cost={ev.cost} />}
         </AiResultCard>
       </li>
@@ -256,6 +258,33 @@ function PostAsk({ text, role }: { text: string; role: AskRole | null }) {
           : sent ? <Check className="size-3.5" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
       </button>
     </Hint>
+  );
+}
+
+/** A waiting session's Q&A threads (asks ending with its "#REF-…") in the group it asks, from the same 7-day list as
+ *  PostAsk: one code each, green once answered or marked Xong; a click opens that thread in the Q&A tab. */
+function SessionQa() {
+  const t = useT();
+  const at = use(AskTarget);
+  const qa = useQuery({ ...qaQuery(at?.chatId ?? "", 7), enabled: !!at });
+  const ref = at ? sessionId({ id: at.taskId }) : "";
+  const items = (qa.data?.items ?? []).filter((i) => refOf(i) === ref);
+  if (!at || !items.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
+      Q&A
+      {items.map((i) => {
+        const ok = i.done || askAnswered(i);
+        return (
+          <Hint key={i.code} text={ok ? t("Đã có trả lời: bấm mở Q&A {code}", { code: i.code }) : t("Đã gửi, chưa ai trả lời: bấm mở Q&A {code}", { code: i.code })}>
+            <button type="button" aria-label={t("Mở Q&A {code}", { code: i.code })} onClick={() => openQa(at.chatId, i.code)}
+              className={cn(PILL, "font-mono transition-opacity duration-(--dur-micro) hover:opacity-80", ok ? "bg-ok-wash text-ok" : "bg-warn-wash text-warn")}>
+              {ok ? <CheckCheck aria-hidden /> : <Hourglass aria-hidden />}{i.code}
+            </button>
+          </Hint>
+        );
+      })}
+    </p>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Dot, FilePen, FileX2, Hourglass, type LucideIcon, UserRound } from "lucide-react";
+import type { ReactNode } from "react";
 import { Markdown } from "@/shared/components/markdown";
 import type { Task } from "@/shared/lib/api";
 import { useT } from "@/shared/lib/i18n";
@@ -39,8 +40,9 @@ const KINDS: [RegExp, LucideIcon, string][] = [
 ];
 const kindOf = (line: string) => KINDS.find(([re]) => re.test(line.replace(/^[*`_]+/, ""))) ?? [/./, Dot, "text-ink-3"] as const;
 
-/** `waits`: who a waiting answer waits on, as the server read it (the list's words, "Chờ BE & PO confirm"). */
-export function StateCard({ s, waits }: { s: StateSection; waits?: string[] }) {
+/** `waits`: who a waiting answer waits on, as the server read it (the list's words, "Chờ BE & PO confirm"); `qa`: the
+ *  session's Q&A threads (codes that open the Q&A tab), shown while it waits. */
+export function StateCard({ s, waits, qa }: { s: StateSection; waits?: string[]; qa?: ReactNode }) {
   const t = useT();
   return (
     <section aria-label={t("Trạng thái")} className="mt-3 grid gap-2 rounded-lg border border-rule bg-paper-2 px-3 py-2.5 animate-in fade-in-0 duration-(--dur-short)">
@@ -61,6 +63,7 @@ export function StateCard({ s, waits }: { s: StateSection; waits?: string[] }) {
           })}
         </ul>
       )}
+      {s.state === "waiting" && qa}
     </section>
   );
 }
