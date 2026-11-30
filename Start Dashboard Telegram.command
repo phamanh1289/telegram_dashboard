@@ -16,7 +16,10 @@ info() { printf "  ${BLU}›${R} %s\n" "$*"; }
 step() { printf "\n${B}${CYN}━━ %s${R}\n" "$*"; }
 pause_close() { printf "\n  ${D}Enter để đóng${R} "; read -r; }
 
+cls() { printf '\e[H\e[2J\e[3J'; }  # screen + scrollback: each action starts on a fresh screen
+
 banner() {
+  cls
   printf "\n${B}${CYN}  ╭──────────────────────────────────╮${R}\n"
   printf "${B}${CYN}  │${R}  ${B}◉  Radar${R}                        ${B}${CYN}│${R}\n"
   printf "${B}${CYN}  ╰──────────────────────────────────╯${R}\n"
@@ -136,6 +139,7 @@ running && open_app
 while true; do
   menu
   read_choice
+  banner
   case "$key" in
     1) step "Start"; start ;;
     2) step "Stop"; stop ;;

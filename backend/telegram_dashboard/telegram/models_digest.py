@@ -166,6 +166,9 @@ class QaSummaryRequest(BaseModel):
     message_ids: list[str] = Field(min_length=1, max_length=500)
     accepted_id: str | None = None  # the answer the user marked ("Chốt"): the conclusion builds on it
     intro: str = Field("", max_length=2000)
+    # several threads asked from one AI Agent session: each one's first message (`message_ids` thread after thread);
+    # the AI then concludes question by question. Empty: one thread.
+    starts: list[str] = Field(default_factory=list, max_length=50)
 
 
 class QaPosted(BaseModel):

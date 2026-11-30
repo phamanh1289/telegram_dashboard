@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, ChevronDown, ExternalLink, Info, Loader2, Paperclip, Send, Zap } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, ExternalLink, Info, Loader2, Paperclip, Send, Zap } from "lucide-react";
 import { createContext, memo, type ReactNode, use, useMemo, useState } from "react";
 import { AiResultCard, dur, UserBubble } from "@/shared/components/ai/chat";
 import type { TaskEvent } from "@/shared/components/ai/steps";
@@ -13,16 +13,18 @@ import { Hint } from "@/shared/components/ui/hint";
 import { api, ApiError, errorText, type Outbox, type Task } from "@/shared/lib/api";
 import { type Attached, chatByTitle, chatTitle, parseAttachments, splitAttachments } from "@/features/telegram/lib/attach";
 import { t as tNow, tMaybe, useT } from "@/shared/lib/i18n";
-import { sessionId } from "@/features/telegram/lib/inbox";
+import { openQa, sessionId } from "@/features/telegram/lib/inbox";
+import { answeredAfter, qaQuery, thread } from "@/features/telegram/lib/qa";
 import { toast } from "@/shared/lib/notifications";
 import { rememberQaGroup } from "@/features/telegram/lib/qa-recent";
 import { timeLabel } from "@/shared/lib/time";
 import { cn } from "@/shared/lib/utils";
 import { DocRefText } from "@/features/docs/components/doc-tag";
+import { splitState, StateCard } from "@/features/telegram/components/task-state";
 
 // An AI Agent session's conversation: the log's events folded into turns, tool runs and results (steps: ai/steps.tsx).
 
-export type TaskLog = { items: TaskEvent[]; next: number; running?: boolean };
+export type TaskLog = { items: TaskEvent[]; next: number; running?: boolean; queued?: Task["queued"] };
 
 /** A session's log, read as it grows (AI Agent and Đối chiếu BE alike). It grows in the cache (each poll appends the
  *  new lines), so coming back to a session shows it at once. */
@@ -34,12 +36,12 @@ export function useTaskLog(id: string | null, running: boolean) {
     queryFn: async ({ signal }): Promise<TaskLog> => {
       const prev = qc.getQueryData<TaskLog>(["task-events", id]);
       const read = (after: number) =>
-        api<{ items: TaskEvent[]; next: number; total: number; running: boolean }>(`/tasks/${id}/events?after=${after}`, { signal });
+        api<{ items: TaskEvent[]; next: number; total: number; running: boolean; queued?: Task["queued"] }>(`/tasks/${id}/events?after=${after}`, { signal });
       let after = prev?.next ?? 0;
       let r = await read(after);
       if (r.total < after) r = await read((after = 0)); // the task was re-run: start over
-      if (!r.running && prev?.running !== false) void qc.invalidateQueries({ queryKey: ["tasks"] }); // the result is in: the list's poll can be 10s behind
-      return { items: after ? [...prev!.items, ...r.items] : r.items, next: r.items.length ? r.next : after, running: r.running };
+      if ((!r.running && prev?.running !== false) || (prev?.queued && !r.queued)) void qc.invalidateQueries({ queryKey: ["tasks"] }); // the result is in, or its turn came: the list's poll can be 10s behind
+      return { items: after ? [...prev!.items, ...r.items] : r.items, next: r.items.length ? r.next : after, running: r.running, queued: r.queued };
     },
     // Until the log itself says the run ended: the list can flip `running` off before the last poll caught the
     // result. The server keeps `running` true if the turn finishes during a log read, allowing one final poll.
@@ -159,12 +161,14 @@ export const EventItem = memo(function EventItem({ ev, took, tools }: { ev: Task
   const t = useT();
   if (ev.kind === "user") return <li><UserTurn text={ev.text} code={ev.code} at={ev.at} auto={ev.auto} /></li>;
   if (ev.kind === "result") {
+    const st = !ev.error && ev.text ? splitState(ev.text) : null; // its Trạng thái as a card
     return (
       <li>
         <AiResultCard error={ev.error} className="p-4"
           title={<>{ev.error ? t("Có lỗi") : t("Kết quả")}<Stamp at={ev.at} className="ml-auto text-2xs font-normal text-ink-3" /></>}>
           {/* an error is the app's own wording ("Đã dừng."): in the UI language when it has one */}
-          {ev.text && <Markdown asks text={ev.error ? tMaybe(ev.text) : ev.text} className={cn(AI_TEXT, "text-ink")} />}
+          {ev.text && <Markdown asks text={ev.error ? tMaybe(ev.text) : st ? st.body : ev.text} className={cn(AI_TEXT, "text-ink")} />}
+          {st && <StateCard s={st} waits={ev.waits} />}
           {took !== undefined && <TurnTimeline took={took} tools={tools ?? 0} cost={ev.cost} />}
         </AiResultCard>
       </li>
@@ -232,15 +236,24 @@ function PostAsk({ text, role }: { text: string; role: AskRole | null }) {
     },
   });
   const sent = status === "sent";
+  // Sent: its Q&A thread from the group's 7-day list, the very query (key) the inbox polls for the groups you asked
+  // lately, so this reads no more of Telegram; only sent asks subscribe, and they share the one cache entry.
+  const mid = sent ? rec.data?.message_id ?? undefined : undefined;
+  const qa = useQuery({ ...qaQuery(at.chatId, 7), enabled: !!mid });
+  const item = mid ? qa.data?.items.find((i) => thread(i).some((m) => m.message_id === mid)) : undefined;
+  const replied = !!item && answeredAfter(item, mid!);
   const busy = send.isPending || status === "pending" || status === "sending";
-  const hint = sent ? t("Đã gửi vào nhóm") : busy ? t("Đang gửi…") : status === "unknown" ? t("Không rõ đã gửi chưa: xem nhóm trước, bấm để gửi lại")
+  const hint = item ? (replied ? t("Đã có trả lời: bấm mở Q&A {code}", { code: item.code }) : t("Đã gửi, chưa ai trả lời: bấm mở Q&A {code}", { code: item.code }))
+    : sent ? t("Đã gửi vào nhóm") : busy ? t("Đang gửi…") : status === "unknown" ? t("Không rõ đã gửi chưa: xem nhóm trước, bấm để gửi lại")
     : at.reply ? t("Gửi ngay ý này thành tin trả lời (reply) tin #{id} ở nhóm {group}: tin đính kèm gần nhất của phiên", { id: at.messageId, group: chatTitle(qc, at.chatId) ?? at.chatId })
     : t("Gửi ngay ý này thành tin mới trong nhóm (có @tên: thêm mã #QA để Q&A theo dõi trả lời)");
   return (
     <Hint text={hint}>
-      <button type="button" aria-label={sent ? t("Đã gửi vào nhóm") : t("Gửi ý này vào nhóm")} aria-busy={busy} disabled={sent || busy || !rid.data}
-        onClick={() => send.mutate()} className={cn(ASK_BTN, sent && "text-ok", status === "unknown" && "text-warn")}>
-        {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : sent ? <CheckCheck className="size-3.5" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
+      <button type="button" aria-label={item ? t("Mở Q&A {code}", { code: item.code }) : sent ? t("Đã gửi vào nhóm") : t("Gửi ý này vào nhóm")} aria-busy={busy}
+        disabled={(sent && !item) || busy || !rid.data} onClick={() => (item ? openQa(at.chatId, item.code) : send.mutate())}
+        className={cn(ASK_BTN, replied ? "text-ok" : sent && "text-ink-2", status === "unknown" && "text-warn")}>
+        {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : replied ? <CheckCheck className="size-3.5" aria-hidden />
+          : sent ? <Check className="size-3.5" aria-hidden /> : <Send className="size-3.5" aria-hidden />}
       </button>
     </Hint>
   );

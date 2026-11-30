@@ -183,7 +183,7 @@
     "tab": "youtrack",
     "area": "Ticket › Board",
     "title": "Kéo thả thẻ để đổi State",
-    "what": "Trên Board, kéo thẻ sang cột khác để đổi State trên YouTrack (lúc kéo, các State kế tiếp chưa có cột hiện thành ô thả trong thanh nổi ở đáy board, board không xô lệch; rê thẻ vào một ô thì ô phóng to, dòng trên cùng của thanh đổi thành \"Thả ra để chuyển … sang …\" và thẻ đang kéo thu gọn thành một chip chỉ ghi mã ticket ngay khi con trỏ vào thanh (ra khỏi thanh thì mở lại như cũ); thả ra thì cột State đó mọc ra ngay sau cột của thẻ; cột mà Workflow của team không cho chuyển tới bị làm mờ, thả vào đó thẻ quay về chỗ cũ); có nút hoàn tác trong thông báo. Kéo tiêu đề cột để đổi thứ tự cột (nhớ theo từng project). Cột đã xong được gộp thành một nút. Vai trò chưa có workflow thì chưa kéo thẻ sang State khác được, trên Board có dòng gợi ý \"Vẽ workflow\".",
+    "what": "Trên Board, kéo thẻ sang cột khác để đổi State trên YouTrack (lúc kéo, các State kế tiếp chưa có cột hiện thành ô thả trong thanh nổi ở đáy board, board không xô lệch; rê thẻ vào một ô thì ô phóng to, dòng trên cùng của thanh đổi thành \"Thả ra để chuyển … sang …\" và thẻ đang kéo thu gọn thành một chip chỉ ghi mã ticket ngay khi con trỏ vào thanh (ra khỏi thanh thì mở lại như cũ); thả ra thì cột State đó mọc ra ngay sau cột của thẻ; cột mà Workflow của team không cho chuyển tới bị làm mờ, thả vào đó thẻ quay về chỗ cũ); có nút hoàn tác trong thông báo. ⌘ / Ctrl + bấm thẻ để chọn nhiều thẻ (thẻ được chọn có viền và dấu tích, thanh \"… ticket đã chọn\" hiện ra như ở Bảng); kéo một thẻ đã chọn thì cả nhóm đi theo (thẻ đang kéo có số \"+N\", các thẻ còn lại mờ đi tại chỗ): chỉ thẻ có mũi tên workflow sang cột đó mới đổi, thông báo ghi số thẻ bỏ qua, một nút hoàn tác trả cả nhóm; khi kéo một thẻ, ở đáy board (dưới thanh ô thả nếu có) hiện dòng mẹo \"⌘ + bấm để chọn nhiều thẻ…\" cho tới lần đầu bạn chọn thẻ trên Board. Kéo tiêu đề cột để đổi thứ tự cột (nhớ theo từng project). Cột đã xong được gộp thành một nút. Vai trò chưa có workflow thì chưa kéo thẻ sang State khác được, trên Board có dòng gợi ý \"Vẽ workflow\".",
     "how": [
       {
         "t": "Bấm \"Ticket\"",
@@ -194,6 +194,7 @@
         "at": "Board"
       },
       "Kéo một thẻ ticket sang cột State khác; thông báo \"VA-1 → State\" có nút hoàn tác",
+      "Giữ ⌘ (Ctrl trên Windows) và bấm vài thẻ để chọn, rồi kéo một thẻ đã chọn sang cột khác: cả nhóm đổi State, thông báo \"3 ticket → State\"",
       {
         "t": "Bấm cột dọc \"Đã xong\" để hiện các cột đã xong (bấm lại để ẩn)",
         "at": "css:button[aria-label=\"Hiện các cột đã xong\"], button[aria-label=\"Ẩn các cột đã xong\"]"
@@ -201,7 +202,7 @@
       "Kéo tiêu đề một cột (tên State) sang trái / phải để đổi thứ tự cột; thứ tự được nhớ cho project đó",
       "Mỗi cột hiện tối đa 60 thẻ; lọc bớt để xem phần còn lại"
     ],
-    "keys": "keo tha kéo thả drag drop doi state đổi state doi thu tu cot đổi thứ tự cột reorder board cot cột da xong đã xong hoan tac hoàn tác undo"
+    "keys": "keo nhieu the kéo nhiều thẻ chon nhieu chọn nhiều multi select keo tha kéo thả drag drop doi state đổi state doi thu tu cot đổi thứ tự cột reorder board cot cột da xong đã xong hoan tac hoàn tác undo"
   },
   {
     "id": "yt-gom-nhom",
@@ -338,7 +339,7 @@
     "tab": "youtrack",
     "area": "Ticket › Bảng › Thao tác hàng loạt",
     "title": "Chọn nhiều ticket, đổi Assignee / State / Priority hàng loạt, hỏi AI",
-    "what": "Tích nhiều ticket để đổi Assignee, State (theo mũi tên của workflow; vai trò chưa có workflow thì chưa đổi được, menu State có gợi ý \"Vẽ workflow\") hoặc Priority cùng lúc: chọn giá trị là áp dụng ngay, có hoàn tác (State: chỉ ticket có mũi tên quay lại); ticket đổi lỗi vẫn được chọn để thử lại. Hoặc mở phiên AI về các ticket đã chọn.",
+    "what": "Tích nhiều ticket để đổi Assignee, State (theo mũi tên của workflow: menu chỉ hiện State mà ít nhất một ticket đã chọn đi tiếp được, kèm số ticket đi được như 2/5 khi không phải tất cả; ticket không có mũi tên thì giữ nguyên; vai trò chưa có workflow thì chưa đổi được, menu State có gợi ý \"Vẽ workflow\") hoặc Priority cùng lúc: chọn giá trị là áp dụng ngay, có hoàn tác (State: chỉ ticket có mũi tên quay lại); ticket đổi lỗi vẫn được chọn để thử lại. Trên Board, ⌘ / Ctrl + bấm thẻ để chọn (cùng danh sách chọn với Bảng). Hoặc mở phiên AI về các ticket đã chọn.",
     "how": [
       {
         "t": "Bấm \"Ticket\"",

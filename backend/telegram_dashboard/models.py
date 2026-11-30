@@ -429,6 +429,12 @@ class AskTo(BaseModel):
     qa: str = ""  # "#QA…" of the thread it sits in: the reply joins it, no new code
 
 
+class TaskQueued(BaseModel):
+    pos: int  # 1: next in line
+    after: str | None = None  # the session editing the project now
+    text: str = ""  # what was typed for the waiting turn
+
+
 class TaskDTO(BaseModel):
     id: str
     chat_id: str | None
@@ -453,6 +459,9 @@ class TaskDTO(BaseModel):
     effort: str | None = None
     ask_to: AskTo | None = None  # None: asks go out as a new message in the tag's group
     state: Literal["done", "waiting", "you"] | None = None  # the last answer's Trạng thái (ai.task_state)
+    waits: list[Literal["BE", "PO", "QC"]] = []  # a "waiting" session: who it waits on (ai_prompts.task_waits)
+    edited: bool = False  # its last answer's Trạng thái says it edited code (ai_prompts.task_edited)
+    queued: TaskQueued | None = None  # its edit turn waits for another session's on the same project (agent.queued)
 
 
 class YouTrackRequest(BaseModel):

@@ -34,7 +34,7 @@ import { type StreamState, useSync } from "@/features/telegram/hooks/use-events"
 import { api, errorText, isOffline, type Message, type Status, statusQuery } from "@/shared/lib/api";
 import { WarnBar } from "@/shared/components/ui/warn-bar";
 import type { View } from "@/features/telegram/hooks/use-chat-messages";
-import { ALL, askInQa, BRIEFING, groupsQuery, TODAY, goKey, msgKey, openQa, openReplyById, openTask, PINNED, QA, QaCodes, scrollToRow, TASKS, taskToast, typing, useTaskList } from "@/features/telegram/lib/inbox";
+import { ALL, askInQa, BRIEFING, groupsQuery, TODAY, goKey, msgKey, openQa, openReplyById, openTask, PINNED, QA, QaCodes, scrollToRow, TASKS, taskToast, typing, useLineNotice, useTaskList } from "@/features/telegram/lib/inbox";
 import { toast } from "@/shared/lib/notifications";
 import { TicketSheetHost } from "@/features/telegram/components/message/rich-text";
 import { useBriefs } from "@/features/telegram/lib/briefs";
@@ -150,7 +150,9 @@ const NO_CODES: ReadonlyMap<string, string> = new Map(); // Q&A page: its cards 
 function Inbox({ status }: { status: Status }) {
   const t = useT();
   const [stream, retryStream] = useSync(status.cursor);
-  const taskList = useTaskList().data ?? [];
+  const tasksData = useTaskList().data;
+  const taskList = tasksData ?? [];
+  useLineNotice(tasksData); // a session that waited in line gets its turn: say so
   const bulk = useBulk(); // "Đối chiếu code N chủ đề": a detail page over the list, like a reply
   const runningTasks = taskList.filter((t) => t.running).length;
   const codeRole = usesCode(useRole()); // QA / PO: no AI Agent unless they already have sessions (Briefing ones too)
@@ -668,7 +670,7 @@ function Inbox({ status }: { status: Status }) {
           setSearchOpen(true);
         }} /></QaCodes.Provider>
       <TicketSheetHost />
-      <ScanPicker />
+      <ScanPicker onRange={setDays} />
       <Toaster />
     </div>
   );

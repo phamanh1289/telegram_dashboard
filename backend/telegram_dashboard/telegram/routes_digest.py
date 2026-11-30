@@ -240,13 +240,15 @@ def build_router(live_reads: TelegramReads) -> APIRouter:
         await known_chat(s, live_reads, body.chat_id)
         ids = [int_or_404(i, "message_not_found") for i in body.message_ids]
         accepted = None if body.accepted_id is None else int_or_404(body.accepted_id, "message_not_found")
+        starts = {int_or_404(i, "message_not_found") for i in body.starts}
         fetch = None
         if s.bridge.state == "connected":
             def fetch(chat_id: str, ids: list[int]):
                 return live_reads.scan(s.bridge.fetch_ids(chat_id, ids))
 
         async def work(on_text):
-            return {"text": await s.ai.qa_summary(body.chat_id, ids, fetch, accepted, body.intro, on_text)}
+            text = await s.ai.qa_summary(body.chat_id, ids, fetch, accepted, body.intro, on_text, starts=starts)
+            return {"text": text}
 
         return stream_answer(work)
 

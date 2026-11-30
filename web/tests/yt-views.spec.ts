@@ -49,6 +49,37 @@ test("bulk State change: shown at once, one toast, the failed one stays picked, 
   expect(calls.filter((c) => c.value === "Open").map((c) => c.id).sort()).toEqual(["VA-1", "VA-2"]);
 });
 
+test("board: ⌘-click picks cards, dragging one picked card moves the group along workflow arrows, one undo", async ({ page }) => {
+  await setup(page, [tk(1, "Open"), tk(2, "Open"), tk(3, "Done"), tk(4, "In Progress")]);
+  await page.route(/\/api\/yt\/workflow\?/, (r) => r.fulfill({ json: { states: ["Open", "In Progress", "Done"], pos: {}, hidden: [],
+    edges: [["Open", "In Progress"], ["In Progress", "Open"], ["Done", "Open"]] } }));
+  const calls: { id: string; value: string }[] = [];
+  await page.route("**/api/yt/issue/field", async (r) => {
+    const b = r.request().postDataJSON();
+    calls.push(b);
+    return r.fulfill({ json: tk(+b.id.slice(3), b.value) });
+  });
+  await page.addInitScript(() => localStorage.setItem("ytView", "board"));
+  await page.goto("/youtrack/?view=tickets");
+  const card = (n: number) => page.locator(`[data-card="VA-${n}"] > button`);
+  for (const n of [1, 2, 3]) await card(n).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByRole("dialog")).toHaveCount(0); // a pick never opens the ticket
+  await expect(page.getByRole("region", { name: "Thao tác hàng loạt" })).toContainText("3 ticket đã chọn");
+  const a = (await card(1).boundingBox())!, col = (await page.locator('section[data-col="In Progress"] ul').boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 10, a.y + a.height / 2, { steps: 3 });
+  await expect(page.locator('section[data-col="Done"]')).toHaveAttribute("aria-disabled", "true"); // no picked card has an arrow to Done
+  await page.mouse.move(col.x + col.width / 2, col.y + 20, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByRole("status").filter({ hasText: "2 ticket → In Progress" })).toContainText("1 ticket không có mũi tên sang In Progress");
+  await expect(page.locator('section[data-col="In Progress"] [data-card]')).toHaveCount(3);
+  expect(calls.map((c) => c.id).sort()).toEqual(["VA-1", "VA-2"]);
+  await expect(page.getByRole("region", { name: "Thao tác hàng loạt" })).toHaveCount(0); // done ones unpicked
+  await page.getByRole("button", { name: "Hoàn tác" }).click();
+  await expect(page.locator('section[data-col="Open"] [data-card]')).toHaveCount(2);
+});
+
 test("dashboard: a day's bar opens its tickets by keyboard, and a cut window is said", async ({ page }) => {
   const done = (n: number, ago: number) => tk(n, "Done", { resolved: NOW - ago * DAY, updated: NOW - ago * DAY });
   await setup(page, [done(1, 1), done(2, 1), done(3, 3), tk(4, "Open")], NOW - 5 * DAY);

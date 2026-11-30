@@ -228,6 +228,30 @@ export async function ignoreSender(m: Pick<Message, "sender_id" | "sender_name">
  *  qua" on the same sender); Undo deletes the rule. */
 /** Where a session stands, from its last answer's Trạng thái (ai.task_state): AI Agent list and Hôm nay. */
 export const TASK_STATE: Record<NonNullable<Task["state"]>, Key> = { waiting: "Chờ trả lời", done: "Có thể Done", you: "Cần bạn xem" };
+/** Its colour: as text in a list, as a pill on the answer's Trạng thái card. */
+export const STATE_TONE: Record<NonNullable<Task["state"]>, { fg: string; pill: string }> = {
+  waiting: { fg: "text-info", pill: "bg-info-wash text-info" }, done: { fg: "text-ok", pill: "bg-ok-wash text-ok" }, you: { fg: "text-warn", pill: "bg-warn-wash text-warn" },
+};
+/** That state in words; a waiting session names who it waits on, from its asks / #QA_BE_… codes ("Chờ BE & PO confirm":
+ *  ai_prompts.task_waits). "" without a state. The answer's Trạng thái card and the lists say the same. */
+export const stateLabel = (k: { state?: Task["state"]; waits?: Task["waits"] }) =>
+  k.state === "waiting" && k.waits?.length ? t("Chờ {who} confirm", { who: k.waits.join(" & ") }) : k.state ? t(TASK_STATE[k.state]) : "";
+/** In a list: also that the session edited code (its Trạng thái says so: ai_prompts.task_edited). */
+export const stateText = (k: Pick<Task, "state" | "waits" | "edited">) =>
+  [stateLabel(k), k.edited && t("đã sửa code")].filter(Boolean).join(" · ");
+/** Says when a session that waited in line gets its turn (the list is polled while any session runs): mounted once. */
+const lined = new Set<string>();
+export function useLineNotice(tasks: Task[] | undefined) {
+  useEffect(() => {
+    for (const k of tasks ?? []) {
+      if (k.queued) lined.add(k.id);
+      else if (lined.delete(k.id) && k.running) toast({ text: t("{ref} tới lượt: bắt đầu sửa code", { ref: sessionId(k) }), action: { label: t("Mở phiên"), run: () => openTask(k.id) } });
+    }
+  }, [tasks]);
+}
+/** A session whose edit turn waits in line for another session's on the same project (agent.queued): one edits at a time. */
+export const queuedText = (q: NonNullable<Task["queued"]>) =>
+  q.after ? t("Chờ {ref} sửa code xong (thứ {n} trong hàng chờ)", { ref: sessionId({ id: q.after }), n: q.pos }) : t("Chờ tới lượt sửa code (thứ {n} trong hàng chờ)", { n: q.pos });
 
 /** Vòng BE tự chạy (autobe.py): "relay" takes the sender's answers to a session's asks into that session; "agent" opens a
  *  read-only session on each new tag of theirs, in the project last picked for Giao AI Agent. */

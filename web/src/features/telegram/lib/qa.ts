@@ -4,7 +4,7 @@ import { useIsFetching, useQueries, useQuery, useQueryClient, type QueryClient, 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { api, errorText, type Member, type Message, type QaItem, type QaList } from "@/shared/lib/api";
 import { t as tr } from "@/shared/lib/i18n";
-import { acted, inQaPage, msgKey, openQa, pendingQuery, QA_CODE, qaAskKey, useTasks } from "@/features/telegram/lib/inbox";
+import { acted, inQaPage, msgKey, openQa, pendingQuery, QA_CODE, qaAskKey, SESSION_CODE, useTasks } from "@/features/telegram/lib/inbox";
 import { useNow } from "@/shared/hooks/use-now";
 import { toast } from "@/shared/lib/notifications";
 import { getPref, notifyPreview, onPrefs, readNotify, readQaAnswerBy, setPref, useQaRemind } from "@/shared/lib/prefs";
@@ -273,3 +273,34 @@ export function sendable(i: QaItem) {
   return a.length || i.question.outgoing || i.question.deleted ? a : [i.question];
 }
 export const sentCount = (i: QaItem, sent: NonNullable<Sent>) => sendable(i).filter((m) => sent[msgKey(m)]).length;
+
+/** The AI Agent session ask in a thread (it ends with "#REF-…"): its question, or your own message in it (an ask posted
+ *  as a reply makes the replied message the question), with its "REF-97c501"; null for none. */
+function sessionAsk(i: QaItem): [Message, string] | null {
+  for (const m of [i.question, ...i.answers.filter((a) => a.outgoing)]) {
+    const tail = [...(m.text ?? "").matchAll(SESSION_CODE)][0]?.[1];
+    if (tail) return [m, `REF-${tail.toLowerCase()}`];
+  }
+  return null;
+}
+/** "REF-97c501": the AI Agent session a thread was asked from; "" for none. */
+export const refOf = (i: QaItem) => sessionAsk(i)?.[1] ?? "";
+/** A session's thread has its answer: to the ask, wherever it sits in the thread (`answeredAfter`). */
+export const askAnswered = (i: QaItem) => { const a = sessionAsk(i); return a ? answeredAfter(i, a[0].message_id) : answered(i); };
+/** Threads sharing one session (2 or more), newest first, by REF; refs: thread code → refOf, computed once per list. */
+export function byRef(items: QaItem[], refs: ReadonlyMap<string, string>) {
+  const out = new Map<string, QaItem[]>();
+  for (const i of items) { const r = refs.get(i.code); if (r) out.set(r, [...(out.get(r) ?? []), i]); }
+  for (const [r, its] of out) if (its.length < 2) out.delete(r); else its.sort((a, b) => atOf(b) - atOf(a));
+  return out;
+}
+export const refMap = (items: QaItem[]) => new Map(items.map((i) => [i.code, refOf(i)]));
+/** Message `mid` of yours in the thread has its answer. The question: as the list counts it (`answered`). A reply in the
+ *  thread (an ask posted as a reply makes someone else's message the question, so `answered` would count the ask
+ *  itself): others' reply after it that is not only "got it", or a settled answer after it. */
+export const answeredAfter = (i: QaItem, mid: string) => {
+  if (mid === i.question.message_id) return answered(i);
+  const a = accepted(i);
+  return (!!a && Number(a.message_id) > Number(mid))
+    || i.answers.some((m) => Number(m.message_id) > Number(mid) && !m.outgoing && !m.deleted && !i.holding.includes(m.message_id));
+};

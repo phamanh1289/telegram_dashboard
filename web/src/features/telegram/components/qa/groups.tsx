@@ -19,8 +19,9 @@ import { toast } from "@/shared/lib/notifications";
 import { fold } from "@/shared/lib/utils";
 import { qaRemindLabel, useQaRemind } from "@/shared/lib/prefs";
 import { cn } from "@/shared/lib/utils";
-import { isLate, mineOpen, mute, MUTED, QA_DAYS, QA_MINE, type QaDays, useQaNews, useQaRecent, useStored } from "@/features/telegram/lib/qa";
+import { isLate, mineOpen, mute, MUTED, QA_DAYS, QA_MINE, type QaDays, refMap, useQaNews, useQaRecent, useStored } from "@/features/telegram/lib/qa";
 import { DaysPicker, LoadError, Row } from "@/features/telegram/components/qa/bits";
+import { useSessions } from "@/features/telegram/components/qa/session-group";
 
 const MINE_LINES: Key[] = ["AI đang kết nối Telegram", "Đang đọc câu bạn hỏi ở các nhóm", "Đang tìm câu chưa ai trả lời", "Sắp xong rồi"];
 
@@ -38,8 +39,11 @@ export function MyQuestions({ days, onDays }: { days: QaDays; onDays: (d: QaDays
   const open = mineOpen(lists);
   const wait = useAiWait(loading && !open.length);
   const late = open.filter((i) => isLate(i, mins, now, muted));
+  const rest = open.filter((x) => !late.includes(x));
+  const refs = refMap(open); // a fresh list each render: nothing to memo against
+  const ses = useSessions(rest, refs, null, open); // one AI Agent session's questions under one entry, in its newest one's group
   const groups: [string, QaItem[]][] = [];
-  for (const i of open.filter((x) => !late.includes(x))) {
+  for (const i of ses.reps) {
     const g = groups.find(([t]) => t === i.chat_title);
     if (g) g[1].push(i);
     else groups.push([i.chat_title, [i]]);
@@ -75,7 +79,7 @@ export function MyQuestions({ days, onDays }: { days: QaDays; onDays: (d: QaDays
           [...(late.length ? [["late", late] as const] : []), ...groups].map(([g, its]) => (
             <RailSection key={g} name={g === "late" ? tx("Cần nhắc") : g} late={g === "late"} count={its.length} icon={g === "late" && <BellRing aria-hidden />}
               label={g === "late" ? tx("Chưa ai trả lời sau {x}", { x: qaRemindLabel(mins) }) : g}>
-              {its.map((i) => row(i, g === "late"))}
+              {g === "late" ? its.map((i) => row(i, true)) : its.map((i) => ses.entry(i, (x) => row(x, false)))}
             </RailSection>
           ))
         )}

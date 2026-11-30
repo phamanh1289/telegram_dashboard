@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, CheckCheck, CheckCircle2, ChevronDown, Ellipsis, ExternalLink, GitPullRequest, Loader2, type LucideIcon, MessageSquare, RotateCcw, RotateCw, Search, Sparkles, Square, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, CheckCircle2, ChevronDown, Ellipsis, ExternalLink, FilePen, GitPullRequest, Hourglass, Loader2, type LucideIcon, MessageSquare, RotateCcw, RotateCw, Search, Sparkles, Square, Trash2, Users } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Menu } from "@base-ui/react/menu";
-import { AiBot, AiSpin, AiThinking, SessionCode, useFollow } from "@/shared/components/ai/chat";
+import { AiBot, AiSpin, AiThinking, SessionCode, useFollow, UserBubble } from "@/shared/components/ai/chat";
+import { AiFetching, useAiWait } from "@/shared/components/ai/fetching";
 import { DayGroups, DayTrash, RAIL_BTN, RAIL_SIDE, railRow, revealRow, RowTrash } from "@/shared/components/ai/day-groups";
 import { Markdown } from "@/shared/components/markdown";
 import { BriefAssistant } from "@/features/telegram/components/briefing/assistant";
@@ -27,7 +28,7 @@ import { type Key, t as tNow, tMaybe, useT } from "@/shared/lib/i18n";
 import type { View } from "@/features/telegram/hooks/use-chat-messages";
 import { type Brief, dropBriefs, useBriefs } from "@/features/telegram/lib/briefs";
 import { useRole, usesCode } from "@/shared/lib/prefs";
-import { ALL, BRIEFING, openReply, sessionId, sessionMatches, TASK_STATE, useTaskList } from "@/features/telegram/lib/inbox";
+import { ALL, BRIEFING, openReply, sessionId, queuedText, sessionMatches, STATE_TONE, stateLabel, useTaskList } from "@/features/telegram/lib/inbox";
 import { useNow } from "@/shared/hooks/use-now";
 import { toast } from "@/shared/lib/notifications";
 import { Fold } from "@/shared/components/ui/fold";
@@ -55,17 +56,18 @@ function asMessage(t: Task): Message {
   };
 }
 
-type Status = "running" | "stopped" | "done";
+type Status = "queued" | "running" | "stopped" | "done";
 const statusOf = (t: Task): Status =>
-  t.running ? "running" : !t.result && t.mode !== "terminal" ? "stopped" : "done";
+  t.queued ? "queued" : t.running ? "running" : !t.result && t.mode !== "terminal" ? "stopped" : "done";
 /** Last activity of a session (its latest turn or step; before any: when it started): the time shown and the order. */
 const lastIso = (t: Task) => t.active_at ?? t.created_at;
 const lastAt = (t: Task) => Date.parse(lastIso(t));
 /** Done = the tagged message was ticked done (handled); everything else is Doing. */
 const isDone = (t: Task) => !!t.handled;
-const STATUS_LABEL: Record<Status, Key> = { running: "Đang chạy", stopped: "Đã dừng", done: "Đã xong" };
+const STATUS_LABEL: Record<Status, Key> = { queued: "Chờ tới lượt sửa code", running: "Đang chạy", stopped: "Đã dừng", done: "Đã xong" };
 
 function StatusIcon({ s, className }: { s: Status; className?: string }) {
+  if (s === "queued") return <Hourglass className={cn("text-info motion-safe:animate-pulse", className)} aria-hidden />;
   if (s === "running") return <AiSpin className={className} />;
   if (s === "stopped") return <Square className={cn("fill-current text-warn", className)} aria-hidden />;
   return <CheckCircle2 className={cn("text-ok", className)} aria-hidden />;
@@ -84,12 +86,16 @@ function HandledBadge() {
  * Scrolling body plus a footer pinned under it (the input). Follows new output only while
  * the user sits at the bottom, and only inside this box so the page never jumps.
  */
-function Feed({ follow, children, footer }: { follow: unknown; children: ReactNode; footer?: ReactNode }) {
+function Feed({ follow, children, footer, cover }: { follow: unknown; children: ReactNode; footer?: ReactNode; cover?: ReactNode }) {
   const { ref, onScroll } = useFollow(follow);
   return (
     <>
-      <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">{children}</div>
+      {/* cover: laid over the scroll box from a box that does not scroll, so it stays centered */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">{children}</div>
+        </div>
+        {cover}
       </div>
       {footer && <div className="shrink-0 px-4 pt-2 pb-4 sm:px-6"><div className="grid gap-1.5">{footer}</div></div>}
     </>
@@ -108,9 +114,14 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
   const turns = (items ?? []).filter((e) => e.kind === "result");
   const spent = turns.reduce((n, e) => n + (e.cost ?? 0), 0);
   const cut = !running && last?.kind === "result" && !!last.error; // stopped / restarted / failed: offer to go on
+  const queued = !running ? null : q.data ? q.data.queued : t.queued; // the log's poll (1.5s) first: the list polls every 10s
+  // Starting: the page opens on the id while the first turn's tickets / links / docs are read and the CLI spawned (no
+  // log line yet): the start scene, then the usual thinking / steps once the turn is logged.
+  const prep = useAiWait(running && !queued && !items?.length);
 
   return (
-    <Feed follow={(items?.length ?? 0) + (running ? 0.5 : 0)} footer={<TaskComposer t={t} cut={cut} redo={cut && t.kind === "assist" ? items?.findLast((e) => e.kind === "user")?.text : undefined} />}>
+    <Feed follow={(items?.length ?? 0) + (running ? 0.5 : 0)}
+      cover={prep && <AiFetching kind={t.kind === "deep" ? "deep" : "agent"} project={t.project.split("/").pop()} cover />} footer={<TaskComposer t={t} cut={cut} redo={cut && t.kind === "assist" ? items?.findLast((e) => e.kind === "user")?.text : undefined} />}>
       {head}
       {turns.length > 0 && (
         <p className="-mt-2 flex gap-3 font-mono text-2xs text-ink-3 tabular-nums">
@@ -129,7 +140,12 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
             <Button size="xs" variant="outline" disabled={q.isFetching} onClick={() => void q.refetch()}><RotateCw /> {tt("Thử lại")}</Button>
           </li>
         )}
-        {running && blocks.at(-1)?.kind !== "tools" && (
+        {queued?.text && ( // what was sent: the log gets it once the turn starts
+          <li><UserBubble className="opacity-70"><p>{queued.text}</p><p className="mt-1 flex items-center justify-end gap-1 text-2xs text-ink-3"><Hourglass className="size-3" aria-hidden />{tt("Trong hàng chờ")}</p></UserBubble></li>
+        )}
+        {queued ? (
+          <li><AiThinking lines={[queuedText(queued), tt("Mỗi dự án chỉ một phiên sửa code cùng lúc, để không ghi đè file của nhau"), tt("Tự chạy khi tới lượt, không cần gửi lại")]} /></li>
+        ) : running && blocks.at(-1)?.kind !== "tools" && (
           <li><AiThinking /></li>
         )}
       </ul>
@@ -159,8 +175,12 @@ function TaskRow({ t, now, active, mixed, focus, onSelect, onRemove }: {
           <span className="shrink-0 font-mono tabular-nums">{sessionId(t)}</span>
           {mixed && <span className="shrink-0">{tMaybe(KIND_LABEL[t.kind])}</span>}
           {t.handled && <HandledBadge />}
+          {t.queued && <span className="shrink-0 font-medium text-info">{tt("Hàng chờ #{n}", { n: t.queued.pos })}</span>}
           {!t.handled && !t.running && t.state && (
-            <span className={cn("shrink-0 font-medium", t.state === "waiting" ? "text-info" : t.state === "done" ? "text-ok" : "text-warn")}>{tt(TASK_STATE[t.state])}</span>
+            <span className={cn("shrink-0 font-medium", STATE_TONE[t.state].fg)}>{stateLabel(t)}</span>
+          )}
+          {!t.handled && !t.running && t.edited && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 font-medium text-ok"><FilePen className="size-3" aria-hidden />{tt("đã sửa code")}</span>
           )}
           <span className="truncate">{t.chat_title || t.project.split("/").pop()}</span>
           <time className="shrink-0" dateTime={lastIso(t)} title={timeLabel(lastIso(t), true)}>{ago(lastIso(t), now)}</time>

@@ -213,6 +213,14 @@ QA_SUMMARY_TASK = (
     "(omit if none). Use only what the messages say, never invent. Write in the language of the conversation. No "
     "preamble, no tables."
 )
+QA_SESSION_TASK = (
+    "<messages> are several Q&A threads from a work group, all asked from one work session, thread after thread: each "
+    'starts at a message with "question": true, the messages after it until the next are its replies ("me" is the '
+    "user). Write their conclusion for the user in Markdown: per question one bullet, a short bold label for the "
+    "question, then the answer it settled on and who gave it, or **chưa có trả lời**; then **Còn mở:** what is still "
+    "unclear or who still owes an answer (omit if nothing) and **Việc tiếp theo:** (omit if none). Use only what the "
+    "messages say, never invent. Write in the language of the conversation. No preamble, no tables."
+)
 
 
 # Every AI Agent session (Giao AI Agent, Đối chiếu BE) ends with session_rules(): who the user is, the working rules,
@@ -233,6 +241,10 @@ TASK_RULES = (
     "- Không trích secret (.env, key, token).\n"
     "- BẮT BUỘC tuân thủ các skill và rule trong AGENTS.md và CLAUDE.md của dự án.\n"
     "- Sửa file xong thì format lại code các file đã sửa bằng formatter của dự án.\n"
+    # every CLI (NO_JVM in provider_cmds tells only a sandboxed Claude turn): a plan must not leave the build to an edit
+    "- Không lượt nào của phiên (kể cả lượt được sửa code) chạy được Gradle / Maven (gradlew, gradle, mvn): sandbox "
+    "chặn. Không lên kế hoạch tự build / test JVM; trong Cần làm / Đã kiểm tra ghi đúng lệnh (vd. `./gradlew "
+    ":app:assembleDebug`) để tôi tự chạy rồi gửi lại log lỗi nếu có.\n"
     "- Trả lời ngắn gọn."
 )
 # The Markdown every session answers in (what AI Agent answers already look like): one shape for all, and the ask
@@ -245,9 +257,14 @@ ANSWER_SHAPE = (
 # Last section of every session answer: the AI Agent list and Hôm nay show it (task_state), so nobody has to ask "xong
 # chưa / còn hỏi gì"; a "chờ trả lời" session takes the answer on its own when it comes (autobe.py).
 TASK_STATE_LINE = (
-    "- Trạng thái: đúng một trong `xong` (đã làm hết, có thể đóng phiên), `chờ trả lời` (còn câu hỏi gửi BE / PO / QC "
-    "chưa được trả lời), `cần bạn` (cần tôi quyết, kiểm tra hoặc cho sửa code). Ba từ khóa này là mã máy đọc: giữ "
-    "nguyên tiếng Việt trong backtick dù câu trả lời viết bằng ngôn ngữ nào."
+    "- Trạng thái: gạch đầu dòng đầu tiên chỉ ghi đúng một trong `xong` (đã làm hết, có thể đóng phiên), `chờ trả lời` "
+    "(còn câu hỏi gửi BE / PO / QC chưa được trả lời), `cần bạn` (cần tôi quyết, kiểm tra hoặc cho sửa code). Ba từ "
+    "khóa này là mã máy đọc: giữ nguyên tiếng Việt trong backtick dù câu trả lời viết bằng ngôn ngữ nào. Sau đó mỗi "
+    "ý thật sự có một gạch đầu dòng ngắn, bỏ ý không có: `Đã sửa code: <n> file (<tóm tắt 1 dòng>)` khi phiên đã "
+    "sửa file, hoặc `Chưa sửa code` khi việc cần sửa còn chờ; `Chờ BE confirm` / `Chờ PO confirm` / `Chờ QC "
+    "confirm` (nhiều người: `Chờ BE & PO confirm`) đúng vai trò các tin hỏi `**BE:**` / `**PO:**` / `**QC:**` (mã "
+    "`#QA_BE_…` / `#QA_PO_…` trong hội thoại) còn chưa được trả lời, kèm ý đang chờ (vài chữ); `Cần bạn: …` việc "
+    "tôi phải làm; `Tiếp theo: …` bước kế tiếp sau khi có trả lời hoặc được duyệt."
 )
 TASK_ANSWER = {
     "plan": (
@@ -283,6 +300,42 @@ def task_state(result: str | None) -> str | None:
     """Where a session stands, from the Trạng thái section of its last answer (None: an answer without one)."""
     m = _TASK_STATE.search(result or "")
     return TASK_STATES[m[1].lower()] if m else None
+
+
+_STATE_TAIL = re.compile(r"\*\*(?:Trạng thái|Status|State)\*\*(.*)", re.IGNORECASE | re.DOTALL)  # the last section
+# its "Chờ BE & PO confirm" lines only: "Đã sửa code: … (field BE trả về)" names BE without waiting on it
+_WAIT_LINE = re.compile(r"^\s*[-•*]?\s*`?(?:chờ|waiting)\b.*$", re.IGNORECASE | re.MULTILINE)
+_ROLE = re.compile(r"\b(BE|PO|QC)\b")
+_EDITED = re.compile(r"^\s*[-•*]?\s*`?(?:đã sửa code|code edited|edited)\b", re.IGNORECASE | re.MULTILINE)
+# who the answer asks: its ask labels ("**BE:**", markdown.tsx) and the Q&A codes they become ("#QA_PO_…", qa.py)
+_ASKED = re.compile(r"^\s*\*\*(BE|PO|QC):\*\*|#QA_(BE|PO|QC)_\d", re.IGNORECASE | re.MULTILINE)
+ROLES = ("BE", "PO", "QC")
+
+
+def task_waits(result: str | None, state: str | None = "") -> list[str]:
+    """Who a "chờ trả lời" session waits on (BE / PO / QC): the roles its Trạng thái names ("Chờ BE & PO confirm"),
+    else the ones its asks and Q&A codes go to. Empty when it is not waiting. `state`: task_state(result), if read."""
+    if (task_state(result) if state == "" else state) != "waiting":
+        return []
+    tail = _STATE_TAIL.search(result or "")
+    found = {r for line in _WAIT_LINE.findall(tail[1] if tail else "") for r in _ROLE.findall(line)}
+    found = found or {(a or b).upper() for a, b in _ASKED.findall(result or "")}
+    return [r for r in ROLES if r in found]
+
+
+def task_edited(result: str | None) -> bool:
+    """The answer's Trạng thái says the session edited code ("Đã sửa code: 3 file …"): the lists mark it."""
+    tail = _STATE_TAIL.search(result or "")
+    return bool(tail and _EDITED.search(tail[1]))
+
+
+def result_meta(item: dict) -> dict:
+    """A session log's answer with what the lists read from it (task_state, task_waits): its Trạng thái card says the
+    same as the AI Agent list. Other items as they are."""
+    if item.get("kind") != "result" or item.get("error"):
+        return item
+    state = task_state(item.get("text"))
+    return item | {"state": state, "waits": task_waits(item.get("text"), state)} if state else item
 
 
 def about_me(role: str | None, platform: str, intro: str) -> str:
