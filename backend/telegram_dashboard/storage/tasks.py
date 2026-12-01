@@ -5,10 +5,17 @@ import sqlite3
 from collections.abc import Sequence
 
 from ..errors import ApiError
-from ..models import StoredMessage
+from ..models import WATCH_GROUP, StoredMessage
 from ..telegram.qa import codes as qa_codes
 from .common import _TASK_DONE, _dt, _row_to_message, _rule_matches, now_ts
 from .threads import _code_roots, _mark_qa, _qa_text, _session_answers, _session_qa, _tags_under
+
+
+def _rule(r) -> dict:
+    """A rules row as RuleDTO wants it: agent / relay's project and watch's tab (Lắng nghe) out of `extra`."""
+    extra = json.loads(r["extra"] or "{}")
+    return {**dict(r), "project": extra.get("project", ""),
+            "group": extra.get("group", WATCH_GROUP) if r["kind"] == "watch" else ""}  # fmt: skip
 
 
 class Tasks:
@@ -25,7 +32,7 @@ class Tasks:
     def list_rules(self) -> list[dict]:
         with self._conn() as c:
             rows = c.execute("SELECT * FROM rules ORDER BY id")  # every kind RuleKind knows
-            return [{**dict(r), "project": json.loads(r["extra"] or "{}").get("project", "")} for r in rows]
+            return [_rule(r) for r in rows]
 
     def auto_rules(self) -> dict[str, dict[str, dict]]:
         """Sender id -> {"relay" / "agent": the rule's extra (agent: project, role, platform, intro)}."""
@@ -55,8 +62,7 @@ class Tasks:
                 "ON CONFLICT(kind,value) DO UPDATE SET label=excluded.label, extra=excluded.extra",
                 (kind, value, label, extra),
             )
-            rule = dict(c.execute("SELECT * FROM rules WHERE kind=? AND value=?", (kind, value)).fetchone())
-            rule["project"] = json.loads(rule.pop("extra") or "{}").get("project", "")
+            rule = _rule(c.execute("SELECT * FROM rules WHERE kind=? AND value=?", (kind, value)).fetchone())
             if kind == "priority":
                 self._set_priority(c, value, True)
             if kind not in ("keyword", "sender"):  # priority, relay, agent, tag_*: nothing to clear

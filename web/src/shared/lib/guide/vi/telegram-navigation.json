@@ -20,24 +20,24 @@
   {
     "id": "view-watch",
     "tab": "telegram",
-    "area": "Thanh bên › PO/PM",
-    "title": "PO/PM (mọi tin của PO / PM)",
-    "what": "Gom mọi tin những người bạn chọn ở Cài đặt › Telegram › Lắng nghe PO/PM gửi trong các nhóm, kể cả tin không tag bạn, để đọc lại và theo dõi thay đổi. Hai tab ở đầu danh sách: Chưa đọc (kèm số) và Đã đọc. Tin PO / PM tag bạn không hiện ở Việc cần xử lý mà nằm ở mục “Tag bạn” đầu tab Chưa đọc, đủ nút như một tag (Xong, Hoãn, AI…); bấm Xong là tin sang Đã đọc. Ở tab này Xong mặc định không thả reaction trên Telegram; muốn thả thì Shift+bấm hoặc menu ⋯ › “Xong, thả reaction” (các trang khác giữ Xong có reaction). Tin đã thuộc một chuỗi Q&A (có mã #QA…) chỉ hiện ở Q&A, không lặp lại ở đây. Chưa đọc chia Đã sửa / xóa (tin họ sửa hay xóa sau khi bạn đọc, quay lại để bạn đọc phần thay đổi) và Mới (cũ nhất ở trên). Lọc theo người, theo nhóm ở đầu danh sách; ô tìm và bộ lọc ngày ở thanh trên dùng chung với Việc cần xử lý. Mỗi dòng có nút ✓ “Đánh dấu đã đọc” (ở tab Đã đọc là ↺ chuyển lại Chưa đọc); “Đọc hết” đánh dấu mọi tin đang hiện. Bấm dòng để trả lời trong nhóm. Thêm một người thì app quét lại tin cũ của họ trong cùng khoảng ngày với lượt quét tag (14 ngày, hoặc số ngày chọn lúc đăng nhập); sau đó tin mới về ngay. Số ở mục thanh bên là số tin chưa đọc.",
+    "area": "Thanh bên › Lắng nghe",
+    "title": "Lắng nghe (mọi tin của người bạn chọn, chia tab)",
+    "what": "Gom mọi tin những người bạn lắng nghe gửi trong các nhóm, kể cả tin không tag bạn, để đọc lại và theo dõi thay đổi. Người được chia theo tab con ở hàng trên cùng (vd. PO/PM, Mobile; số cạnh tên là tin chưa đọc). Nút + mở popup tạo tab: bắt buộc nhập tên và chọn ít nhất một người mới tạo được; mỗi người chỉ ở một tab. Nút thùng rác xóa tab đang mở (ngừng lắng nghe người trong đó, tin đã lưu vẫn giữ). Thêm / gỡ người của từng tab ở Cài đặt › Telegram › Lắng nghe; gỡ hết người thì tab mất. Trong mỗi tab, hai tab ở đầu danh sách: Chưa đọc (kèm số) và Đã đọc. Tin họ tag bạn không hiện ở Việc cần xử lý mà nằm ở mục “Tag bạn” đầu tab Chưa đọc, đủ nút như một tag (Xong, Hoãn, AI…); bấm Xong là tin sang Đã đọc. Ở tab này Xong mặc định không thả reaction trên Telegram; muốn thả thì Shift+bấm hoặc menu ⋯ › “Xong, thả reaction” (các trang khác giữ Xong có reaction). Tin đã thuộc một chuỗi Q&A (có mã #QA…) chỉ hiện ở Q&A, không lặp lại ở đây. Chưa đọc chia Đã sửa / xóa (tin họ sửa hay xóa sau khi bạn đọc, quay lại để bạn đọc phần thay đổi) và Mới (cũ nhất ở trên). Lọc theo người, theo nhóm ở đầu danh sách; ô tìm và bộ lọc ngày ở thanh trên dùng chung với Việc cần xử lý. Mỗi dòng có nút ✓ “Đánh dấu đã đọc” (ở tab Đã đọc là ↺ chuyển lại Chưa đọc); “Đọc hết” đánh dấu mọi tin đang hiện. Bấm dòng để trả lời trong nhóm. Thêm một người thì app quét lại tin cũ của họ trong cùng khoảng ngày với lượt quét tag (14 ngày, hoặc số ngày chọn lúc đăng nhập); sau đó tin mới về ngay. Số ở mục thanh bên là số tin chưa đọc.",
     "how": [
       {
-        "t": "Mở Cài đặt › Telegram, ở thẻ “Lắng nghe PO/PM” gõ tên rồi chọn người",
-        "at": "Lắng nghe PO/PM"
+        "t": "Bấm \"Lắng nghe\" ở thanh bên",
+        "at": "Lắng nghe"
       },
       {
-        "t": "Bấm \"PO/PM\" ở thanh bên",
-        "at": "PO/PM"
+        "t": "Bấm + , nhập tên tab (vd. Mobile), chọn người rồi bấm “Tạo tab”",
+        "at": "Thêm tab lắng nghe"
       },
       {
         "t": "Đọc xong bấm ✓ trên dòng, hoặc “Đọc hết”",
         "at": "Đọc hết"
       }
     ],
-    "keys": "po pm lang nghe lắng nghe theo doi theo dõi product owner project manager tin chua doc"
+    "keys": "po pm mobile lang nghe lắng nghe tab con them tab thêm tab theo doi theo dõi product owner project manager tin chua doc"
   },
   {
     "id": "today-strip",

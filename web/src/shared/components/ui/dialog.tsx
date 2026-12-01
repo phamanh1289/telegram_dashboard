@@ -170,7 +170,7 @@ const TONES = {
  *  Stays open while `busy` (Esc / Hủy blocked); the caller closes it on success and passes `error` on failure.
  *  `children` goes under the list for anything else the question needs (a checkbox, a note). */
 function ConfirmDialog({ open, onOpenChange, title, description, items, unit, confirmLabel, tone = "danger", icon,
-  busy, error, onConfirm, children, className, footerStart }: {
+  busy, disabled, error, onConfirm, children, className, footerStart }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: React.ReactNode
@@ -181,6 +181,7 @@ function ConfirmDialog({ open, onOpenChange, title, description, items, unit, co
   tone?: keyof typeof TONES
   icon?: LucideIcon // overrides the tone's icon, in the badge and on the button
   busy?: boolean
+  disabled?: boolean // the confirm button only (a form in `children` not filled in yet)
   error?: React.ReactNode
   onConfirm: () => void
   children?: React.ReactNode
@@ -219,7 +220,7 @@ function ConfirmDialog({ open, onOpenChange, title, description, items, unit, co
           {footerStart && <div className="flex flex-wrap items-center gap-2 sm:mr-auto">{footerStart}</div>}
           <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row sm:items-center">
             <DialogPrimitive.Close disabled={busy} render={<Button variant="outline" />}>{t("Hủy")}</DialogPrimitive.Close>
-            <Button className={look.button} aria-busy={busy} disabled={busy} onClick={onConfirm}>
+            <Button className={look.button} aria-busy={busy} disabled={busy || disabled} onClick={onConfirm}>
               {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Icon aria-hidden />}{confirmLabel}
             </Button>
           </div>

@@ -99,6 +99,9 @@ class FakeTransport:
     async def fetch_mentions(self, cutoff, *, skip=frozenset(), senders=frozenset(), watched=None):
         return []
 
+    async def fetch_watch(self, cutoff, senders):
+        return []
+
     async def latest_id(self, chat_id):
         return max((m.message_id for m in self.history.get(chat_id, [])), default=0)
 

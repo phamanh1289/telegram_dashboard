@@ -393,6 +393,10 @@ class RuleDTO(BaseModel):
     value: str  # keyword: lowercase text; sender / priority: the sender's id
     label: str  # every kind but keyword: the sender's name
     project: str = ""  # agent: the project folder its sessions run in
+    group: str = ""  # watch: its tab in Lắng nghe
+
+
+WATCH_GROUP = "PO/PM"  # Lắng nghe: the tab of a watch rule saved before there were tabs
 
 
 class RuleRequest(AboutMe):  # agent: who the user is, for the sessions it opens (the page keeps it, the server doesn't)
@@ -400,6 +404,7 @@ class RuleRequest(AboutMe):  # agent: who the user is, for the sessions it opens
     value: str = Field(min_length=1, max_length=200, pattern=r"\S")  # never blank: "" matches every tag
     label: str = Field(default="", max_length=200)
     project: str = Field(default="", max_length=1000)  # agent: a registered project folder
+    group: str = Field(default="", max_length=60)  # watch: its tab in Lắng nghe ("": WATCH_GROUP)
 
 
 class MessageRef(BaseModel):
@@ -407,11 +412,21 @@ class MessageRef(BaseModel):
     message_id: str
 
 
-class WatchItem(BaseModel):  # tab PO/PM: a message of someone Settings › Lắng nghe PO/PM lists
+class WatchItem(BaseModel):  # tab Lắng nghe: a message of someone a tab of Settings › Lắng nghe lists
     chat_title: str
     message: MessageDTO  # deleted: they deleted it after it was kept
     seen: bool
     edited: bool  # edited after it was first kept (unread again)
+
+
+class WatchPerson(BaseModel):
+    user_id: str = Field(pattern=r"^-?\d{1,20}$")  # a Telegram user id (searched by it)
+    name: str = Field(default="", max_length=200)
+
+
+class WatchTabRequest(BaseModel):  # Lắng nghe's +: a tab is a name and its people, made in one go
+    name: str = Field(min_length=1, max_length=60, pattern=r"\S")
+    people: list[WatchPerson] = Field(min_length=1, max_length=50)
 
 
 class WatchSeenRequest(BaseModel):

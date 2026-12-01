@@ -50,7 +50,7 @@ export const TASKS = "__tasks__";
 export const BRIEFING = "__briefing__";
 /** Pseudo chat id for the cross-group Q&A page. */
 export const QA = "__qa__";
-/** Pseudo chat id for the PO/PM page (everything the people of Settings › Lắng nghe PO/PM write). */
+/** Pseudo chat id for the Lắng nghe page (everything the people of its tabs write). */
 export const WATCH = "__watch__";
 
 export function waitLabel(date: string, now: number, priority = false) {
@@ -383,10 +383,10 @@ export const qaAskKey = (m: { chat_id: string; message_id: string }) => `ask:${m
 export const inQaPage = (codes: ReadonlyMap<string, string>, m: Message) => codes.has(msgKey(m)) || HAS_QA_CODE.test(m.text ?? "");
 export const rulesQuery = { queryKey: ["rules"], queryFn: ({ signal }: { signal: AbortSignal }) => api<Rule[]>("/rules", { signal }) };
 const NO_ONE: ReadonlySet<string> = new Set();
-/** Sender ids of Cài đặt › Lắng nghe PO/PM: their tags live on the PO/PM page (`offTodo`). */
+/** Sender ids of every Lắng nghe tab: their tags live on that page (`offTodo`). */
 const watchSenders = (rs: Rule[]): ReadonlySet<string> => new Set(rs.filter((r) => r.kind === "watch").map((r) => r.value)); // stable: select memoises
 export const useWatchSenders = (): ReadonlySet<string> => useQuery({ ...rulesQuery, select: watchSenders }).data ?? NO_ONE;
-/** A tag another page shows (Q&A, or PO/PM for a sender in `po`): tag lists and their counts leave it there, so it is
+/** A tag another page shows (Q&A, or Lắng nghe for a sender in `po`): tag lists and their counts leave it there, so it is
  *  not listed twice. */
 export const offTodo = (codes: ReadonlyMap<string, string>, po: ReadonlySet<string>, m: Message) =>
   inQaPage(codes, m) || (!!m.sender_id && !m.outgoing && po.has(m.sender_id));

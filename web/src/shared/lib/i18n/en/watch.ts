@@ -1,9 +1,7 @@
 import type { Dict } from "..";
 
-// English for the PO/PM tab (watch-inbox, lib/watch, its Settings card and loading scene); keys: the Vietnamese source.
+// English for the Lắng nghe tab (its child tabs: watch-tabs) (watch-inbox, lib/watch, its Settings card and loading scene); keys: the Vietnamese source.
 export default {
-  "Mọi tin PO / PM gửi trong nhóm, kể cả không tag bạn, để đọc lại và theo dõi tin họ sửa. Chọn người ở Cài đặt › Telegram.":
-    "Everything PO / PM write in the groups, tagged or not, to read back and follow their edits. Pick them in Settings › Telegram.",
   "tin chưa đọc": "unread",
   "Đã đọc": "Read",
   "Chưa đọc": "Unread",
@@ -25,28 +23,49 @@ export default {
   "Mọi người ({n})": "Everyone ({n})",
   "Đánh dấu đã đọc mọi tin đang hiện": "Mark every message shown as read",
   "Đọc hết": "Read all",
-  "Tải lại danh sách tin PO/PM": "Reload the PO/PM messages",
   "Chưa lắng nghe ai": "Not listening to anyone yet",
-  "Chọn PO/PM trong Cài đặt": "Pick PO/PM in Settings",
-  "Thêm PO / PM ở Cài đặt › Telegram › Lắng nghe PO/PM: mọi tin họ gửi trong nhóm sẽ về đây, kể cả không tag bạn.":
-    "Add PO / PM in Settings › Telegram › Listen to PO/PM: everything they write in the groups lands here, tagged or not.",
   "Tin bạn đánh dấu đã đọc nằm ở đây.": "Messages you mark read are kept here.",
   "Đã đọc hết!": "All read!",
-  "Tin mới của PO / PM, và tin họ sửa hay xóa sau khi bạn đọc, sẽ tự hiện ở đây.":
-    "New messages from PO / PM, and ones they edit or delete after you read them, show up here by themselves.",
   "Chuyển lại sang Chưa đọc": "Move back to Unread",
   "Đánh dấu đã đọc": "Mark read",
   "Đánh dấu chưa đọc": "Mark unread",
   "Không lưu được trạng thái đọc, thử lại": "Couldn't save the read state, try again",
-  "Lắng nghe PO/PM": "Listen to PO/PM",
-  "Mọi tin những người này gửi trong các nhóm (kể cả không tag bạn) về tab PO/PM để đọc lại; tin họ sửa hay xóa sau khi bạn đọc quay lại Chưa đọc. Thêm người: lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý.":
-    "Everything these people write in the groups (tagged or not) goes to the PO/PM tab to read back; a message they edit or delete after you read it returns to Unread. Adding someone also fetches their older messages over the same days as To do.",
-  "Mọi tin họ gửi trong nhóm về tab PO/PM, kể cả không tag bạn.": "Everything they write in the groups goes to the PO/PM tab, tagged or not.",
-  "Thêm PO / PM cần lắng nghe": "Add a PO / PM to listen to",
-  "Đang lắng nghe PO / PM trong các nhóm": "Listening to PO / PM in the groups",
   "Đang nhặt tin của họ, kể cả không tag bạn": "Picking up their messages, tagged or not",
   "Đang dò tin họ đã sửa hay xóa": "Looking for messages they edited or deleted",
   "Không cần trả lời / đã xử lý nơi khác; không thả reaction trên Telegram. Muốn thả reaction: Shift+bấm hoặc menu ⋯.":
     "No reply needed / handled elsewhere; leaves no reaction on Telegram. To add one: Shift+click or the ⋯ menu.",
   "Xong, thả reaction": "Done, with a reaction",
+  "Lắng nghe": "Listening",
+  "Mọi tin những người bạn lắng nghe gửi trong nhóm, kể cả không tag bạn, chia theo tab (PO/PM, Mobile…), để đọc lại và theo dõi tin họ sửa.":
+    "Everything the people you listen to write in the groups, tagged or not, split into tabs (PO/PM, Mobile…), to read back and follow their edits.",
+  "Mỗi tab của trang Lắng nghe (PO/PM, Mobile…) và người trong đó: mọi tin họ gửi trong các nhóm (kể cả không tag bạn) về tab để đọc lại; tin họ sửa hay xóa sau khi bạn đọc quay lại Chưa đọc. Thêm người: lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý. Thêm / xóa tab ở trang Lắng nghe; gỡ hết người thì tab mất.":
+    "Each tab of the Listening page (PO/PM, Mobile…) and its people: everything they write in the groups (tagged or not) goes to the tab to read back; a message they edit or delete after you read it returns to Unread. Adding someone also fetches their older messages over the same days as To do. Add / remove tabs on the Listening page; removing everyone removes the tab.",
+  "Chưa có tab nào: tạo ở trang Lắng nghe (nút +).": "No tabs yet: make one on the Listening page (the + button).",
+  "Mọi tin họ gửi trong nhóm về tab này ở trang Lắng nghe, kể cả không tag bạn.": "Everything they write in the groups goes to this tab of the Listening page, tagged or not.",
+  "Thêm người vào tab {tab}": "Add someone to the {tab} tab",
+  "Đang lắng nghe những người bạn chọn trong các nhóm": "Listening to the people you picked in the groups",
+  "Tab lắng nghe": "Listening tab",
+  "Thêm tab: đặt tên và chọn người cần lắng nghe": "Add a tab: name it and pick who to listen to",
+  "Thêm tab lắng nghe": "Add a listening tab",
+  "Xóa tab “{name}”": "Remove the “{name}” tab",
+  "Tải lại danh sách tin lắng nghe": "Reload the messages",
+  "Tạo một tab (vd. PO/PM, Mobile) và chọn người: mọi tin họ gửi trong nhóm sẽ về đây, kể cả không tag bạn.":
+    "Make a tab (e.g. PO/PM, Mobile) and pick people: everything they write in the groups lands here, tagged or not.",
+  "Tin mới của những người trong tab này, và tin họ sửa hay xóa sau khi bạn đọc, sẽ tự hiện ở đây.":
+    "New messages from the people in this tab, and ones they edit or delete after you read them, show up here by themselves.",
+  "Tạo tab": "Create tab",
+  "Mọi tin những người này gửi trong các nhóm (kể cả không tag bạn) về tab này. Lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý.":
+    "Everything these people write in the groups (tagged or not) goes to this tab, older messages too over the same days as To do.",
+  "Không tạo được tab, thử lại": "Couldn't create the tab, try again",
+  "Tên tab": "Tab name",
+  "Ví dụ Mobile": "E.g. Mobile",
+  "Đã có tab tên này": "A tab with this name exists",
+  "Người lắng nghe": "People to listen to",
+  "Thêm người cần lắng nghe": "Add someone to listen to",
+  "Xóa tab “{name}”?": "Remove the “{name}” tab?",
+  "Xóa tab": "Remove tab",
+  "Ngừng lắng nghe những người trong tab này. Tin đã lưu của họ vẫn giữ: thêm lại là hiện lại.":
+    "Stop listening to the people in this tab. Their kept messages stay: adding them back shows them again.",
+  "Không xóa được tab, thử lại": "Couldn't remove the tab, try again",
+  "người": "people",
 } satisfies Dict;
