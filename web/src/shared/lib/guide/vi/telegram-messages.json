@@ -275,7 +275,7 @@
     "tab": "telegram",
     "area": "Dòng tin › trả lời #",
     "title": "Tới tin gốc được trả lời",
-    "what": "Với tin trả lời một tin khác, bấm để cuộn tới tin gốc và làm nó sáng lên. Tin gốc không có trong danh sách (vd. tab PO/PM, Việc cần xử lý chỉ giữ tin tag bạn) thì hiện ngay dưới tin, đọc trực tiếp từ Telegram như \"Tin gốc\" của Đối chiếu BE; bấm lần nữa để thu gọn.",
+    "what": "Với tin trả lời một tin khác, bấm để cuộn tới tin gốc và làm nó sáng lên. Tin gốc không có trong danh sách (vd. tab Lắng nghe, Việc cần xử lý chỉ giữ tin tag bạn) thì hiện ngay dưới tin, đọc trực tiếp từ Telegram như \"Tin gốc\" của Đối chiếu BE; bấm lần nữa để thu gọn.",
     "how": [
       {
         "t": "Bấm \"Việc cần xử lý\" ở thanh bên để có danh sách tin",

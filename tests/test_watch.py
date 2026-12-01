@@ -32,6 +32,7 @@ def test_watch_keeps_listed_senders_and_reopens_on_edit_or_delete(client):
     assert _items(client)[0][2] is False and _items(client)[0][4] is True
 
     rule = next(r for r in client.get("/api/rules").json() if r["kind"] == "watch")
+    assert rule["group"] == "PO/PM"  # no tab given (or saved before tabs): PO/PM
     client.delete(f"/api/rules/{rule['id']}", headers=H)
     assert _items(client) == [] and bridge.watching == set()  # off the list: hidden, kept for a re-add
 
@@ -45,3 +46,63 @@ def test_done_on_a_po_tag_marks_it_read(client):
     assert _items(client)[0][2] is False
     client.put(f"/api/chats/{A}/messages/5/handled", json={"handled": True}, headers=H)
     assert _items(client)[0][2] is True
+
+
+def test_watch_rule_keeps_its_tab(client):
+    rule = {"kind": "watch", "value": "45", "label": "Minh iOS", "group": " Mobile "}
+    client.post("/api/rules", json=rule, headers=H)
+    groups = {r["value"]: r["group"] for r in client.get("/api/rules").json()}
+    assert groups["45"] == "Mobile"
+    client.post("/api/rules", json={"kind": "priority", "value": "46", "label": "X", "group": "Mobile"}, headers=H)
+    assert {r["value"]: r["group"] for r in client.get("/api/rules").json()}["46"] == ""  # only watch has a tab
+
+
+def test_tab_is_made_and_removed_in_one_go(client, monkeypatch):
+    store, bridge = client.app.state.store, client.app.state.bridge
+    added, changed = [], bridge.watch_changed
+
+    async def spy(new=()):
+        added.append(set(new))
+        await changed(new)
+
+    monkeypatch.setattr(bridge, "watch_changed", spy)
+    people = [{"user_id": "44", "name": "Lan"}, {"user_id": "45", "name": "Minh"}]
+    assert client.post("/api/watch/tabs", json={"name": "Mobile", "people": people}, headers=H).status_code == 204
+    assert bridge.watching == {"44", "45"} and added == [{"44", "45"}]  # one pass looks both up
+    r = client.post("/api/watch/tabs", json={"name": "mobile", "people": people[:1]}, headers=H)
+    assert r.status_code == 409  # same name, any case: nothing written
+    assert client.post("/api/watch/tabs", json={"name": "PO", "people": []}, headers=H).status_code == 422
+    client.post("/api/watch/tabs", json={"name": "PO", "people": people[:1]}, headers=H)  # Lan moves to PO
+    assert {r["value"]: r["group"] for r in client.get("/api/rules").json()} == {"44": "PO", "45": "Mobile"}
+    assert added[-1] == set()  # already listened to: nothing read again
+    assert client.delete("/api/watch/tabs", params={"name": "Mobile"}, headers=H).status_code == 204
+    assert bridge.watching == {"44"} and store.watch_senders() == {"44"}
+    assert client.delete("/api/watch/tabs", params={"name": "Mobile"}, headers=H).status_code == 404
+
+
+async def test_added_people_alone_are_looked_up(env):
+    env.bridge._set_state("connected")
+    asked = []
+
+    async def fetch_watch(cutoff, senders):
+        asked.append(senders)
+        return [("Alpha", msg(A, 9, "mới", sender="45"))]
+
+    env.fake.fetch_watch = fetch_watch
+    env.store.add_rule("watch", "44", "Lan")
+    env.store.add_rule("watch", "45", "Minh")
+    await env.bridge.watch_changed({"45"})
+    await env.bridge.watch_changed({"45"})  # two adds before the pass: one pass
+    assert await env.bridge.backfill_watch() is None
+    assert asked == [frozenset({"45"})] and env.bridge._watch_new == set()  # Lan (44) and the tags not read again
+    assert [m.message_id for _, m, _, _ in env.store.list_watched()] == [9]
+
+
+def test_watched_list_is_capped_per_person(client):
+    store = client.app.state.store
+    for uid in ("44", "45"):
+        store.add_rule("watch", uid, uid)
+    chatty = [("Alpha", msg(A, i, "x", sender="44")) for i in range(1, 6)]
+    store.watch_store([*chatty, ("Alpha", msg(A, 9, "y", sender="45"))])
+    rows = store.list_watched(limit=2)
+    assert sorted(m.sender_id for _, m, _, _ in rows) == ["44", "44", "45"]  # 45's one message stays in

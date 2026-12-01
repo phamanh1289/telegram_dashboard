@@ -81,7 +81,8 @@ def test_rules_clear_existing_and_new_tags(client):
         assert client.post("/api/rules", json={"kind": "keyword", "value": blank}, headers=H).status_code == 422
     r = client.post("/api/rules", json={"kind": "sender", "value": "5", "label": "Alice"}, headers=H).json()
     assert r["handled"] == 1
-    assert r["rule"] | {"id": 0} == {"id": 0, "kind": "sender", "value": "5", "label": "Alice", "project": ""}
+    want = {"id": 0, "kind": "sender", "value": "5", "label": "Alice", "project": "", "group": ""}
+    assert r["rule"] | {"id": 0} == want
     assert r["cleared"] == [{"chat_id": A, "message_id": "1"}]  # what an Undo reopens
     assert client.get("/api/pending").json() == []
     assert store.store_mentions([("Alpha", "supergroup", msg(A, 5, "@me again", sender="5"), False)]) == []

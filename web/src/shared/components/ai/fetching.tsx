@@ -39,7 +39,7 @@ const LINES: Record<FetchKind, Key[]> = {
   flowSave: ["Đang nhúng ảnh Zeplin vào file…", "Đang tải file lên ticket", "Đang thay file cũ trên ticket", "Đang ghi bình luận thay đổi", "Sắp xong rồi"],
   docs: ["AI đang mở kho tài liệu", "Đang lật từng tài liệu", "Đang soi đoạn khớp từ khóa", "Đang tô chữ khớp", "Sắp xong rồi"],
   zeplin: ["AI đang kết nối Zeplin", "Đang tìm màn có tên này", "Đang mở thiết kế Web và Mobile", "Đang tải ảnh thiết kế", "Sắp xong rồi"],
-  watch: ["AI đang kết nối Telegram", "Đang lắng nghe PO / PM trong các nhóm", "Đang nhặt tin của họ, kể cả không tag bạn", "Đang dò tin họ đã sửa hay xóa", "Sắp xong rồi"],
+  watch: ["AI đang kết nối Telegram", "Đang lắng nghe những người bạn chọn trong các nhóm", "Đang nhặt tin của họ, kể cả không tag bạn", "Đang dò tin họ đã sửa hay xóa", "Sắp xong rồi"],
   agent: ["Đang đọc tin cần xử lý", "Đang mở ticket, link trong tin", "Đang ghép phân tích và yêu cầu thêm", "Đang mở dự án", "Đang khởi động phiên AI Agent"],
 };
 

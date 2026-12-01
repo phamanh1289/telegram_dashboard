@@ -491,7 +491,8 @@ async def test_edit_turns_on_one_project_wait_in_line(tmp_path):
     with pytest.raises(ApiError) as e:
         await three
     assert e.value.code == "task_cancelled" and r.read("t3")[0][-1]["text"] == "Đã dừng."
-    assert r.read("t3")[0][-2] == {"kind": "note", "text": "Lượt đang chờ chưa chạy:\n\n> sửa nốt", "mode": "edit", "at": ANY}
+    note = {"kind": "note", "text": "Lượt đang chờ chưa chạy:\n\n> sửa nốt", "mode": "edit", "at": ANY}
+    assert r.read("t3")[0][-2] == note
     await r.stop("t1")  # its turn is over: the next one in line starts
     assert await two == "s2" and r.queued("t2") is None and "t2" in r.procs and r.editing(proj) == "t2"
     six = asyncio.create_task(r.start("t6", proj, "f", "edit", "s6", True), eager_start=True)

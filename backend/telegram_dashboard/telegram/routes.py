@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -15,6 +16,7 @@ from .. import local_data
 from ..config import Settings
 from ..errors import ApiError, int_or_404
 from ..models import (
+    WATCH_GROUP,
     ChatsResponse,
     HandledAllResponse,
     HandledRequest,
@@ -43,6 +45,7 @@ from ..models import (
     TelegramSignInResult,
     WatchItem,
     WatchSeenRequest,
+    WatchTabRequest,
     WeekStats,
     to_dto,
 )
@@ -236,10 +239,26 @@ def build_router(
     async def watch(
         request: Request, since: datetime | None = None, until: datetime | None = None
     ) -> list[WatchItem]:
-        """Tab PO/PM: messages of the people Settings › Lắng nghe PO/PM lists, newest first."""
+        """Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), newest first."""
         s = S(request)
         rows = await s.db.read(s.store.list_watched, since, until)
         return [WatchItem(chat_title=t, message=to_dto(m), seen=seen, edited=ed) for t, m, seen, ed in rows]
+
+
+    @router.post("/api/watch/tabs", status_code=204)
+    async def watch_tab_add(body: WatchTabRequest, request: Request) -> None:
+        """Lắng nghe's +: the tab and its people in one write; only the people new to listening are looked up."""
+        s = S(request)
+        new = await s.db.write(s.store.watch_tab_add, body.name, [(p.user_id, p.name) for p in body.people])
+        await s.bridge.watch_changed(new)
+
+
+    @router.delete("/api/watch/tabs", status_code=204)
+    async def watch_tab_remove(name: Annotated[str, Query(max_length=60)], request: Request) -> None:
+        s = S(request)
+        if not await s.db.write(s.store.watch_tab_remove, name):
+            raise ApiError(404, "watch_tab_not_found")
+        await s.bridge.watch_changed()
 
 
     @router.put("/api/watch/seen", status_code=204)
@@ -414,9 +433,12 @@ def build_router(
                     raise ApiError(404, "project_not_found")
             else:
                 extra = body.model_dump_json(include={"project", "role", "platform", "intro"})
+        elif body.kind == "watch":  # its tab in Lắng nghe; a person is in one tab (adding to another moves them)
+            extra = json.dumps({"group": body.group.strip() or WATCH_GROUP}, ensure_ascii=False)
+        new = body.kind == "watch" and body.value.strip() not in s.bridge.watching  # moving tabs reads nothing again
         rule, cleared = await s.db.write(s.store.add_rule, body.kind, body.value, body.label, extra)
         if body.kind == "watch":
-            await s.bridge.watch_changed(True)
+            await s.bridge.watch_changed({rule["value"]} if new else ())
         refs = [MessageRef(chat_id=c, message_id=str(m)) for c, m in cleared]
         return RuleAdded(rule=RuleDTO(**rule), handled=len(refs), cleared=refs)
 
@@ -425,7 +447,7 @@ def build_router(
     async def remove_rule(rule_id: int, request: Request) -> None:
         s = S(request)
         await s.db.write(s.store.remove_rule, rule_id)
-        await s.bridge.watch_changed(False)
+        await s.bridge.watch_changed()
 
 
     @router.put("/api/telegram/app", status_code=204)

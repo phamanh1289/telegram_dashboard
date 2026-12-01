@@ -386,7 +386,7 @@ function Inbox({ status }: { status: Status }) {
     [ALL]: t("Mọi tin tag bạn chưa xử lý, gom từ các nhóm, cũ nhất lên trước."),
     [QA]: t("Đăng câu hỏi vào nhóm bất kỳ (kèm mã #QA…) và xem lại từng câu với cả chuỗi trả lời. Số: trả lời mới cộng câu của bạn chưa ai trả lời quá ngưỡng nhắc."),
     [PINNED]: t("Tin bạn ghim để giữ lại, kể cả khi đã xử lý."),
-    [WATCH]: t("Mọi tin PO / PM gửi trong nhóm, kể cả không tag bạn, để đọc lại và theo dõi tin họ sửa. Chọn người ở Cài đặt › Telegram."),
+    [WATCH]: t("Mọi tin những người bạn lắng nghe gửi trong nhóm, kể cả không tag bạn, chia theo tab (PO/PM, Mobile…), để đọc lại và theo dõi tin họ sửa."),
     [BRIEFING]: t("AI tóm tắt nhanh các nhóm: có gì mới, việc gì cần bạn."),
     [TASKS]: t("Phiên AI: Giao AI Agent từ tin tag, Đối chiếu BE và các hội thoại Trợ lý Briefing."),
   };
@@ -405,7 +405,7 @@ function Inbox({ status }: { status: Status }) {
     { label: t("Việc"), items: [
       [TODAY, t("Hôm nay"), 0, Sun],
       [ALL, t("Việc cần xử lý"), pendingTotal, InboxIcon],
-      [WATCH, "PO/PM", watchUnread, Ear],
+      [WATCH, t("Lắng nghe"), watchUnread, Ear],
       [QA, "Q&A", qa.total + qa.lateTotal, MessageCircleQuestion],
       [PINNED, t("Tag đã ghim"), 0, Pin],
     ] },

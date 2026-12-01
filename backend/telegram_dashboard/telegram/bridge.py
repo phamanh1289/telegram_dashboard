@@ -6,6 +6,7 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
@@ -63,7 +64,9 @@ class Transport(Protocol):
     async def fetch_mentions(
         self, cutoff: datetime, *, skip: frozenset[str] = frozenset(), senders: frozenset[str] = frozenset(),
         watched: list[tuple[str, StoredMessage]] | None = None,
-    ) -> list[tuple[str, str, StoredMessage, bool]]: ...  # `senders`' messages (tab PO/PM) appended to `watched`
+    ) -> list[tuple[str, str, StoredMessage, bool]]: ...  # `senders`' messages (Lắng nghe) appended to `watched`
+    # (title, message) `senders` wrote since `cutoff` in the groups; raises PartialBackfill when cut short
+    async def fetch_watch(self, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]: ...
     async def latest_id(self, chat_id: str) -> int: ...
     # `limit` messages older than `before` (None: the newest), oldest first, in one request
     async def fetch_older(self, chat_id: str, before: int | None, limit: int) -> list[StoredMessage]: ...
@@ -118,7 +121,8 @@ class TelegramBridge:
         # None: just signed in, waiting for the pick (scan_from); the pick until the first full scan; then BACKFILL_DAYS
         self.scan_days: int | None = BACKFILL_DAYS
         self._scan_now = False  # scan_from asked for a scan: `_run` starts it on its next turn
-        self.watching: set[str] = set()  # sender ids of Settings › Lắng nghe PO/PM (rules `watch`): tab PO/PM keeps all
+        self.watching: set[str] = set()  # sender ids of the Lắng nghe tabs (rules `watch`): it keeps all they write
+        self._watch_new: set[str] = set()  # added to Lắng nghe, their past not read yet (backfill_watch)
         if transport is not None:
             transport.attach(self)
 
@@ -146,7 +150,7 @@ class TelegramBridge:
         pick how far back (popup → scan_from), then looks back in full."""
         self.me = self.me_name = ""
         self._backfilled_at, self._partial = datetime.fromtimestamp(0, UTC), None
-        self.scan_days = None
+        self.scan_days, self._watch_new = None, set()  # the first scan reads everyone in full
 
     def scan_from(self, days: int) -> bool:
         """The user picked the look-back after signing in: the first scan reads `days` back; once it has read
@@ -218,6 +222,8 @@ class TelegramBridge:
                         backfill_at = await self.backfill_mentions()  # its dialog scan also warms the entity cache
             elif self._scan_now or (backfill_at is not None and time.monotonic() >= backfill_at):
                 backfill_at = await self.backfill_mentions()
+            if up and backfill_at is None and self._watch_new and self.scan_days is not None:
+                backfill_at = await self.backfill_watch()  # after the tags: no retry or pick pending
             # ponytail: liveness polling; Telethon 1.x exposes no reconnect event.
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), WATCH_INTERVAL if up else self.retry_delay)
@@ -259,8 +265,9 @@ class TelegramBridge:
             cutoff, started, skip = self._partial
         retry = None
         try:
-            # tab PO/PM: the same groups and look-back as the tags (Việc cần xử lý), in the same pass
+            # Lắng nghe: the same groups and look-back as the tags (Việc cần xử lý), in the same pass
             self.watching = await self.db.read(self.store.watch_senders)
+            scanned, full = set(self.watching), cutoff <= started - timedelta(days=days)
             watched: list[tuple[str, StoredMessage]] = []
             try:
                 found = await self.ensure_connected().fetch_mentions(
@@ -277,6 +284,8 @@ class TelegramBridge:
                 self._spawn(self.on_tags([m for _, _, m, _ in found if (m.chat_id, m.message_id) in fresh]))
             if retry is None:  # read everything: reconnects look back the usual window, not the first pick
                 self._backfilled_at, self._partial, self.scan_days = started, None, BACKFILL_DAYS
+                if full:  # a full look-back read the people just added too
+                    self._watch_new -= scanned
         except Exception as e:
             log.warning("mention backfill failed: %s: %s", type(e).__name__, e)
             retry = BACKFILL_RETRY
@@ -284,22 +293,46 @@ class TelegramBridge:
             self._set_state("connected", None if retry is None else "backfill_partial")
         return None if retry is None else time.monotonic() + retry
 
-    async def watch_changed(self, added: bool) -> None:
-        """Settings › Lắng nghe PO/PM changed: live messages follow the new list; someone added is looked up over the
-        full look-back of Việc cần xử lý (the next scan reads it all again). A scan cut short by a flood wait keeps
-        its own pass: forcing one now would only lengthen the wait."""
+    async def watch_changed(self, added: Collection[str] = ()) -> None:
+        """Lắng nghe changed: live messages follow the new list; `added` (new to listening) are looked up over the
+        look-back of Việc cần xử lý by backfill_watch, nobody else and no tag read again. Several adds before it runs
+        share one pass; a scan cut short by a flood wait runs first (`_run`)."""
         self.watching = await self.db.read(self.store.watch_senders)
-        if added and self.scan_days is not None and self._partial is None:
-            self._backfilled_at = datetime.fromtimestamp(0, UTC)
-            self._scan_now = True
+        if added:
+            self._watch_new |= set(added)
             self._wake.set()
 
+    async def backfill_watch(self) -> float | None:
+        """What the people just added to Lắng nghe wrote in the groups over the look-back (one search per group each).
+        Cut short / failed: they wait for the retry (the monotonic time returned), what was read is kept."""
+        new, self._watch_new = self._watch_new & self.watching, set()  # removed meanwhile: not read
+        if not new:
+            return None
+        self._set_state("connected", "backfilling")
+        retry = None
+        try:
+            cutoff = datetime.now(UTC) - timedelta(days=self.scan_days or BACKFILL_DAYS)
+            try:
+                found = await self.ensure_connected().fetch_watch(cutoff, frozenset(new))
+            except PartialBackfill as e:
+                found, retry = e.found, e.wait + 5
+            if found:
+                await self.db.write(self.store.watch_store, found)
+        except Exception as e:
+            log.warning("Lắng nghe look-back failed: %s: %s", type(e).__name__, e)
+            retry = BACKFILL_RETRY
+        if retry is not None:
+            self._watch_new |= new
+        if self.state == "connected":
+            self._set_state("connected", None if retry is None else "backfill_partial")
+        return None if retry is None else time.monotonic() + retry
+
     async def on_watch(self, m: StoredMessage, title: str) -> None:
-        """A live message (new or edited) of someone in Lắng nghe PO/PM."""
+        """A live message (new or edited) of someone in a Lắng nghe tab."""
         try:
             await self.db.write(self.store.watch_store, [(title, m)])
         except Exception as e:
-            log.warning("PO/PM message not stored (chat %s, message %s): %s", m.chat_id, m.message_id,
+            log.warning("Lắng nghe message not stored (chat %s, message %s): %s", m.chat_id, m.message_id,
                         type(e).__name__)  # fmt: skip
 
     async def on_my_reply(self, m: StoredMessage) -> None:

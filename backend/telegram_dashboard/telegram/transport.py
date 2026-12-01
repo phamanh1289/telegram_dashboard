@@ -162,7 +162,7 @@ class TelethonTransport:
                 # Editing an old reply only updates it: it never re-closes a tag the user reopened.
                 await (b.on_message(m) if edit else b.on_my_reply(m))
             return
-        if msg.sender_id is not None and str(msg.sender_id) in b.watching:  # tab PO/PM: all of it, tag or not
+        if msg.sender_id is not None and str(msg.sender_id) in b.watching:  # Lắng nghe: all of it, tag or not
             chat = await event.get_chat()
             await b.on_watch(await self._convert(msg), getattr(chat, "title", None) or chat_id)
         if tags_me(msg, b.me):
@@ -298,7 +298,7 @@ class TelethonTransport:
         self, cutoff: datetime, *, skip: frozenset[str] = frozenset(), senders: frozenset[str] = frozenset(),
         watched: list[tuple[str, StoredMessage]] | None = None,
     ) -> list[tuple[str, str, StoredMessage, bool]]:
-        """Tags/replies to us since `cutoff`; `senders`' messages (tab PO/PM) go to `watched`, which keeps what was
+        """Tags/replies to us since `cutoff`; `senders`' messages (Lắng nghe) go to `watched`, which keeps what was
         read when a flood wait cuts the scan short."""
         from telethon import errors
 
@@ -316,6 +316,20 @@ class TelethonTransport:
             raise PartialBackfill(out, e.seconds, done) from e
         return out
 
+    async def fetch_watch(self, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]:
+        """What `senders` (just added to Lắng nghe) wrote in the groups since `cutoff`; no tag is read."""
+        from telethon import errors
+
+        out: list[tuple[str, StoredMessage]] = []
+        try:
+            async for d in self.client.iter_dialogs():
+                if d.is_group and not (d.date and d.date < cutoff):
+                    out += await self._dialog_from(d, cutoff, senders)
+        except errors.FloodWaitError as e:  # keep what we have; the retry reads them again (stored once)
+            log.warning("Lắng nghe look-back cut short by a %ss flood wait", e.seconds)
+            raise PartialBackfill(out, e.seconds) from e
+        return out
+
     async def _dialog_from(self, d, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]:
         """What `senders` wrote in this group since `cutoff` (one search each)."""
         out = []
@@ -326,7 +340,7 @@ class TelethonTransport:
                         break  # newest first
                     out.append((d.name or str(d.id), await self._convert(m)))
             except ValueError:  # not in the session's entity cache yet: their live messages still arrive
-                log.debug("PO/PM sender %s not resolved in %s", uid, d.id)
+                log.debug("Lắng nghe sender %s not resolved in %s", uid, d.id)
         return out
 
     async def _dialog_mentions(self, d, cutoff: datetime) -> list[tuple[str, str, StoredMessage, bool]]:

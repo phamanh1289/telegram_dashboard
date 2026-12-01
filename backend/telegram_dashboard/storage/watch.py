@@ -1,15 +1,44 @@
-"""Tab PO/PM: every message of the people Settings › Lắng nghe PO/PM lists (rules `watch`), with what you read."""
+"""Tab Lắng nghe: every message of the people its tabs list (rules `watch`, tab in `extra`), with what you read."""
 
+import json
 from datetime import datetime
 
+from ..errors import ApiError
 from ..models import StoredMessage
 from .common import _ts
+from .tasks import _rule
 
 
 class Watched:
     def watch_senders(self) -> set[str]:
         with self._conn() as c:
             return {r[0] for r in c.execute("SELECT value FROM rules WHERE kind='watch'")}
+
+    def _watch_rules(self, c) -> list[dict]:
+        return [_rule(r) for r in c.execute("SELECT * FROM rules WHERE kind='watch'")]
+
+    def watch_tab_add(self, name: str, people: list[tuple[str, str]]) -> set[str]:
+        """A Lắng nghe tab: one watch rule per (sender id, name), all or none; someone in another tab moves here.
+        409 when a tab has that name. Returns the ids nobody listened to yet (their past is to be read)."""
+        name = name.strip()
+        with self._conn(write=True) as c:
+            rules = self._watch_rules(c)
+            if any(r["group"].casefold() == name.casefold() for r in rules):
+                raise ApiError(409, "watch_tab_exists")
+            extra = json.dumps({"group": name}, ensure_ascii=False)
+            c.executemany(
+                "INSERT INTO rules (kind,value,label,extra) VALUES ('watch',?,?,?) "
+                "ON CONFLICT(kind,value) DO UPDATE SET label=excluded.label, extra=excluded.extra",
+                [(uid, label, extra) for uid, label in people],
+            )
+        return {uid for uid, _ in people} - {r["value"] for r in rules}
+
+    def watch_tab_remove(self, name: str) -> int:
+        """Remove a tab: its rules go in one go (what its people wrote stays kept, for a re-add)."""
+        with self._conn(write=True) as c:
+            ids = [(r["id"],) for r in self._watch_rules(c) if r["group"] == name]
+            c.executemany("DELETE FROM rules WHERE id=?", ids)
+        return len(ids)
 
     def is_watched(self, chat_id: str, message_id: int) -> bool:
         with self._conn() as c:
@@ -57,11 +86,13 @@ class Watched:
     def list_watched(
         self, since: datetime | None = None, until: datetime | None = None, limit: int = 300
     ) -> list[tuple[str, StoredMessage, bool, bool]]:
-        """(chat title, message, seen, edited) of the people still listed, newest first."""
+        """(chat title, message, seen, edited) of the people still listed, newest first; at most `limit` per person,
+        so a chatty tab never pushes another tab's messages out."""
         with self._conn() as c:
             rows = c.execute(
-                "SELECT * FROM watched WHERE sender_id IN (SELECT value FROM rules WHERE kind='watch') "
-                "AND (?1 IS NULL OR date>=?1) AND (?2 IS NULL OR date<?2) ORDER BY date DESC LIMIT ?3",
+                "SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY sender_id ORDER BY date DESC) AS k "
+                "FROM watched WHERE sender_id IN (SELECT value FROM rules WHERE kind='watch') "
+                "AND (?1 IS NULL OR date>=?1) AND (?2 IS NULL OR date<?2)) WHERE k<=?3 ORDER BY date DESC",
                 (_ts(since), _ts(until), limit),
             ).fetchall()
         out = []

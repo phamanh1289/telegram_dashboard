@@ -24,7 +24,7 @@ const KINDS: { kind: Rule["kind"]; label: Key; desc: Key; icon: LucideIcon; wash
   { kind: "priority", label: "Luôn ưu tiên", desc: "Tag của họ lên đầu Việc cần xử lý, quá hạn ở nửa ngưỡng.", icon: Star, wash: "bg-ok-wash", ink: "text-ok" },
   { kind: "relay", label: "Tự chuyển vào phiên", desc: "Trả lời của họ cho câu hỏi phiên AI Agent đã gửi tự chạy tiếp trong phiên đó.", icon: Forward, wash: "bg-info-wash", ink: "text-info" },
   { kind: "agent", label: "Tự giao AI Agent", desc: "Mỗi tin mới của họ tự mở một phiên AI Agent chỉ đọc.", icon: Bot, wash: "bg-hl-wash", ink: "text-hl" },
-  { kind: "watch", label: "PO/PM", desc: "Mọi tin họ gửi trong nhóm về tab PO/PM, kể cả không tag bạn.", icon: Ear, wash: "bg-signal-wash", ink: "text-signal-2" },
+  { kind: "watch", label: "Lắng nghe", desc: "Mọi tin họ gửi trong nhóm về tab này ở trang Lắng nghe, kể cả không tag bạn.", icon: Ear, wash: "bg-signal-wash", ink: "text-signal-2" },
   // who an AI Agent session's ask to BE / PO / QC tags (ai.role_tags): in its prompt, and added on send when missing
   { kind: "tag_be", label: "Bot BE", desc: "Được tag ở đầu câu hỏi phiên AI gửi BE.", icon: AtSign, wash: "bg-info-wash", ink: "text-info" },
   { kind: "tag_po", label: "PO", desc: "Được tag ở đầu câu hỏi phiên AI gửi PO.", icon: AtSign, wash: "bg-info-wash", ink: "text-info" },
@@ -44,8 +44,9 @@ export const ADD_CHIP = "flex h-7 items-center gap-1 rounded-full border border-
 
 /** The rules of the given kinds, one row each (name + what it does on the left, chips on the right; stacked when
  *  narrow): auto-handled senders / keywords, senders that go first or feed AI Agent sessions, who AI asks tag.
- *  Lives in Settings, one card per concern; add / remove pop in place. */
-export function RulesSection({ kinds }: { kinds: Rule["kind"][] }) {
+ *  Lives in Settings, one card per concern; add / remove pop in place. `group`: only that Lắng nghe tab's watch rules,
+ *  named after it (Settings › Lắng nghe shows one per tab). */
+export function RulesSection({ kinds, group }: { kinds: Rule["kind"][]; group?: string }) {
   const t = useT();
   const qc = useQueryClient();
   const code = usesCode(useRole()); // QA / PO have no rules that run AI Agent sessions
@@ -66,7 +67,7 @@ export function RulesSection({ kinds }: { kinds: Rule["kind"][] }) {
     // Undo adds the same rule back (relay / agent: with its project and who you are, as the Hoãn menu sends them)
     onSuccess: (_, r) => toast({
       text: tPlain("Đã gỡ {name}", { name: chipName(r) }),
-      undo: () => api<RuleAdded>("/rules", { method: "POST", json: { kind: r.kind, value: r.value, label: r.label, project: r.project, ...aboutMe() } })
+      undo: () => api<RuleAdded>("/rules", { method: "POST", json: { kind: r.kind, value: r.value, label: r.label, project: r.project, group: r.group, ...aboutMe() } })
         .finally(() => qc.invalidateQueries({ queryKey: ["rules"] })),
     }),
     onError: (e) => toast({ text: errorText(e, {}, tPlain("Không xóa được quy tắc, thử lại")) }),
@@ -87,16 +88,17 @@ export function RulesSection({ kinds }: { kinds: Rule["kind"][] }) {
 
   return <>
     {KINDS.filter((k) => kinds.includes(k.kind)).map(({ kind, label, desc, icon: Icon, wash, ink }) => {
-      const list = rules.data.filter((r) => r.kind === kind);
+      const list = rules.data.filter((r) => r.kind === kind && (group === undefined || r.group === group));
+      const title = kind === "watch" && group !== undefined ? group : t(label);
       if (!list.length && !code && (kind === "relay" || kind === "agent")) return null;
       const adder = kind !== "relay" && kind !== "agent"; // those need a project: added from a tag's Hoãn menu
       return (
-        <section key={kind} aria-label={t(label)} className="@container py-3 first:pt-1 last:pb-0">
+        <section key={kind} aria-label={title} className="@container py-3 first:pt-1 last:pb-0">
           <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-[18rem_minmax(0,1fr)] @2xl:gap-6">
             <div className="grid content-start gap-0.5">
               <h4 className="flex items-center gap-2 text-sm font-medium text-ink">
                 <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", wash)}><Icon className={cn("size-3.5", ink)} aria-hidden /></span>
-                {t(label)}
+                {title}
                 {list.length > 0 && <span className="rounded-full bg-paper-2 px-1.5 font-mono text-2xs font-normal text-ink-3">{list.length}</span>}
               </h4>
               <p className="pl-8 text-xs leading-relaxed text-ink-3">{t(desc)}</p>
@@ -138,8 +140,10 @@ export function RulesSection({ kinds }: { kinds: Rule["kind"][] }) {
                 )}
                 {(kind === "priority" || kind === "watch" || isTag(kind)) && (
                   <motion.li key="add" layout="position" className="flex">
-                    <SenderPicker taken={list.map((r) => r.value)} label={kind === "priority" ? t("Người gửi luôn ưu tiên") : kind === "watch" ? t("Thêm PO / PM cần lắng nghe") : t("Tag {role} khi AI Agent hỏi", { role: t(label) })}
-                      pick={(m) => api<RuleAdded>("/rules", { method: "POST", json: { kind, value: m.user_id, label: m.name } })} />
+                    {/* watch: someone already in a tab is left out (one person, one tab) */}
+                    <SenderPicker taken={(kind === "watch" ? rules.data.filter((r) => r.kind === "watch") : list).map((r) => r.value)}
+                      label={kind === "priority" ? t("Người gửi luôn ưu tiên") : kind === "watch" ? t("Thêm người vào tab {tab}", { tab: title }) : t("Tag {role} khi AI Agent hỏi", { role: t(label) })}
+                      pick={(m) => api<RuleAdded>("/rules", { method: "POST", json: { kind, value: m.user_id, label: m.name, group } })} />
                   </motion.li>
                 )}
               </AnimatePresence>
@@ -155,7 +159,7 @@ const chipName = (r: Rule) => (r.kind === "keyword" ? r.value : r.label || `#${r
 
 /** Type a name, pick one of the people seen writing in saved messages (/senders); `pick` saves the rule (ignore: same
  *  rule, toast and Undo as "Luôn bỏ qua …" in a tag's Hoãn menu). */
-function SenderPicker({ taken, label, pick }: { taken: string[]; label: string; pick: (m: Member) => Promise<unknown> }) {
+export function SenderPicker({ taken, label, pick }: { taken: string[]; label: string; pick: (m: Member) => Promise<unknown> }) {
   const t = useT();
   const qc = useQueryClient();
   const [q, setQ] = useState("");

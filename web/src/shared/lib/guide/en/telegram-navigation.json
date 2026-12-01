@@ -20,24 +20,24 @@
   {
     "id": "view-watch",
     "tab": "telegram",
-    "area": "Sidebar › PO/PM",
-    "title": "PO/PM (everything PO / PM write)",
-    "what": "Collects everything the people you pick in Settings › Telegram › Listen to PO/PM write in the groups, including messages that don't tag you, to read back and follow changes. Two tabs at the top: Unread (with a count) and Read. PO / PM messages that tag you are not in To do: they sit under “Tagging you” at the top of Unread, with a tag's buttons (Done, Snooze, AI…); Done moves them to Read. On this tab Done leaves no reaction on Telegram by default; to add one, Shift+click or ⋯ › “Done, with a reaction” (other pages keep Done with a reaction). Messages already in a Q&A thread (with a #QA… code) show only in Q&A, not again here. Unread is split into Edited / deleted (messages they edited or deleted after you read them come back so you can read what changed) and New (oldest first). Filter by person or by group at the top; the search box and the date filter in the top bar are shared with To do. Each row has a ✓ “Mark read” button (on the Read tab, ↺ moves it back to Unread); “Read all” marks every message shown. Click a row to reply in the group. Adding someone makes the app fetch their older messages over the same days as the tag scan (14 days, or the days picked at sign-in); after that new messages arrive at once. The number on the sidebar item is the unread count.",
+    "area": "Sidebar › Listening",
+    "title": "Listening (everything the people you pick write, in tabs)",
+    "what": "Collects everything the people you listen to write in the groups, including messages that don't tag you, to read back and follow changes. People are split into child tabs on the top row (e.g. PO/PM, Mobile; the number beside a name is its unread count). The + button opens a popup to make a tab: it needs a name and at least one person; each person is in one tab only. The bin button removes the open tab (stops listening to its people; their kept messages stay). Add / remove each tab's people in Settings › Telegram › Listening; removing everyone removes the tab. Within each tab, two tabs at the top of the list: Unread (with a count) and Read. Their messages that tag you are not in To do: they sit under “Tagging you” at the top of Unread, with a tag's buttons (Done, Snooze, AI…); Done moves them to Read. On this tab Done leaves no reaction on Telegram by default; to add one, Shift+click or ⋯ › “Done, with a reaction” (other pages keep Done with a reaction). Messages already in a Q&A thread (with a #QA… code) show only in Q&A, not again here. Unread is split into Edited / deleted (messages they edited or deleted after you read them come back so you can read what changed) and New (oldest first). Filter by person or by group at the top; the search box and the date filter in the top bar are shared with To do. Each row has a ✓ “Mark read” button (on the Read tab, ↺ moves it back to Unread); “Read all” marks every message shown. Click a row to reply in the group. Adding someone makes the app fetch their older messages over the same days as the tag scan (14 days, or the days picked at sign-in); after that new messages arrive at once. The number on the sidebar item is the unread count.",
     "how": [
       {
-        "t": "Open Settings › Telegram, in the “Listen to PO/PM” card type a name and pick the person",
-        "at": "Lắng nghe PO/PM"
+        "t": "Click \"Listening\" in the sidebar",
+        "at": "Lắng nghe"
       },
       {
-        "t": "Click \"PO/PM\" in the sidebar",
-        "at": "PO/PM"
+        "t": "Click +, type a tab name (e.g. Mobile), pick people, then “Create tab”",
+        "at": "Thêm tab lắng nghe"
       },
       {
         "t": "Once read, click ✓ on the row, or “Read all”",
         "at": "Đọc hết"
       }
     ],
-    "keys": "po pm listen follow product owner project manager unread watch"
+    "keys": "po pm mobile listen listening child tab add tab follow product owner project manager unread watch"
   },
   {
     "id": "today-strip",

@@ -1,11 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { api, errorText, type Message, type WatchItem } from "@/shared/lib/api";
-import { inQaPage, msgKey, pendingQuery, useWatchSenders } from "@/features/telegram/lib/inbox";
+import { api, errorText, type Message, type Rule, type WatchItem } from "@/shared/lib/api";
+import { inQaPage, msgKey, pendingQuery, rulesQuery, useWatchSenders } from "@/features/telegram/lib/inbox";
 import { t } from "@/shared/lib/i18n";
 import { toast } from "@/shared/lib/notifications";
 
-/** Tab PO/PM: what the people of Settings › Lắng nghe PO/PM wrote in the day range, newest first. One query feeds the
+/** A child tab of Lắng nghe (PO/PM, Mobile…): its name and the watch rules (people) in it. A tab is its people: no one
+ *  left, no tab. */
+export type WatchTab = { name: string; rules: Rule[]; senders: ReadonlySet<string> };
+
+/** The tabs in the order they were made (their oldest rule first). */
+const tabsOf = (rs: Rule[]): WatchTab[] => {
+  const m = new Map<string, Rule[]>();
+  for (const r of rs) if (r.kind === "watch") m.set(r.group, [...(m.get(r.group) ?? []), r]);
+  return [...m].map(([name, rules]) => ({ name, rules, senders: new Set(rules.map((r) => r.value)) }));
+};
+export const useWatchTabs = () => useQuery({ ...rulesQuery, select: tabsOf });
+
+/** Add a tab (Lắng nghe's +): its name and people in one request, all or none; only people new to listening are
+ *  looked up (409 watch_tab_exists: the name is taken). */
+export const addWatchTab = (name: string, people: { user_id: string; name: string }[]) =>
+  api<void>("/watch/tabs", { method: "POST", json: { name, people: people.map(({ user_id, name }) => ({ user_id, name })) } });
+
+/** Remove a tab in one request (the people's kept messages stay, for a re-add). */
+export const removeWatchTab = (tab: WatchTab) => api<void>(`/watch/tabs?name=${encodeURIComponent(tab.name)}`, { method: "DELETE" });
+
+/** Tab Lắng nghe: what the people of its tabs wrote in the day range, newest first. One query feeds the
  *  page and the sidebar count. ponytail: polled (their messages add no change-feed row), push it when 30 s is slow. */
 export function watchQuery(range: string) {
   return {
@@ -15,11 +35,11 @@ export function watchQuery(range: string) {
   };
 }
 
-/** A PO/PM row; `tag`: it is also an open tag of yours (left out of Việc cần xử lý, `offTodo`), shown with the tag's
+/** A Lắng nghe row; `tag`: it is also an open tag of yours (left out of Việc cần xử lý, `offTodo`), shown with the tag's
  *  actions and unread until done (done marks it read on the server). */
 export type WatchRow = WatchItem & { tag: boolean };
 
-/** The PO/PM page's rows, newest first: their messages, an open tag of theirs as that tag (one the scan missed is
+/** The Lắng nghe page's rows (every tab; the page splits them by `WatchTab.senders`), newest first: their messages, an open tag of theirs as that tag (one the scan missed is
  *  added, or it would be on no page), without what the Q&A page shows (`codes`). Also the sidebar's unread count. */
 export function useWatchRows(range: string, codes: ReadonlyMap<string, string>) {
   const q = useQuery(watchQuery(range));
