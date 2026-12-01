@@ -160,6 +160,18 @@ def test_be_answers_go_on_in_their_session_and_agent_rule_opens_one(tmp_path, mo
         tag(msg(31, "@me field W có rồi #QA_BE_777", sender="77"))
         (w,) = [x for x in tasks() if x["id"] not in (t["id"], q["id"])]
         assert w["message_id"] == "31" and "[#30] Bạn" in turns(w["id"])[0]["text"]
+        # two answers in a thread no session holds, at once (live tags: one on_tags call each): one session, the
+        # second answer its next turn
+        st.apply_message(msg(40, "@be_bot field V có chưa?\n#QA_BE_888", out=True))
+        both = [msg(41, "@me field V có rồi", sender="77", reply=40), msg(42, "@me cả dev", sender="77", reply=40)]
+        st.store_mentions([("Team", "supergroup", m, False) for m in both])
+
+        async def at_once():
+            await asyncio.gather(*(auto.on_tags([m]) for m in both))
+
+        c.portal.call(at_once)
+        (v,) = [x for x in tasks() if x["id"] not in (t["id"], q["id"], w["id"])]
+        assert v["message_id"] == "41" and "[#42] U77" in turns(v["id"], 2)[-1]["text"]
 
         # Xóa dữ liệu nhóm: the sessions holding the group's messages go with it (row, log, result)
         log = cfg.data_dir / "tasks" / f"{t['id']}.log.jsonl"

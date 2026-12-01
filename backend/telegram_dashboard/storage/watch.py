@@ -71,6 +71,7 @@ class Watched:
                 else:
                     continue
                 n += 1
+        self.watch_rev += bool(n)
         return n
 
     def watch_deleted(self, chat_id: str | None, ids: list[int]) -> int:

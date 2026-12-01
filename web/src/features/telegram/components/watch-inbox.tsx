@@ -87,7 +87,8 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
   const [tab, setTab] = useState<Tab>("unread");
   const needle = fold(useDeferredValue(search).trim());
   const found = useMemo(() => rows.filter((i) => !needle || fold(i.message.text).includes(needle)), [rows, needle]);
-  // Person and group filters, most messages first; one that empties out falls back to all.
+  // Person (only the tab's people) and group filters, most messages first; the counts are messages, not people. One that
+  // empties out falls back to all.
   const people = useMemo(() => tally(found, (i) => [i.message.sender_id ?? "", i.message.sender_name ?? "?"]), [found]);
   const groups = useMemo(() => tally(found, (i) => [i.message.chat_id, i.chat_title]), [found]);
   const [pickedPerson, setPerson] = useState(""), [pickedGroup, setGroup] = useState("");
@@ -140,11 +141,11 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
         </p>
         {people.length > 1 && (
           <Dropdown label={t("Lọc theo người")} value={person} onChange={setPerson} className={cn("h-7 w-auto max-w-40", person && "border-hl text-hl-2")}
-            options={[{ value: "", label: t("Mọi người ({n})", { n: found.length }) }, ...people.map(([id, p]) => ({ value: id, label: `${p.title} (${p.n})` }))]} />
+            options={[{ value: "", label: t("Cả tab ({n} tin)", { n: found.length }) }, ...people.map(([id, p]) => ({ value: id, label: t("{name} ({n} tin)", { name: p.title, n: p.n }) }))]} />
         )}
         {groups.length > 1 && (
           <Dropdown label={t("Lọc theo nhóm")} value={group} onChange={setGroup} className={cn("h-7 w-auto max-w-48", group && "border-hl text-hl-2")}
-            options={[{ value: "", label: t("Mọi nhóm ({n})", { n: found.length }) }, ...groups.map(([id, g]) => ({ value: id, label: `${g.title} (${g.n})` }))]} />
+            options={[{ value: "", label: t("Mọi nhóm ({n} tin)", { n: found.length }) }, ...groups.map(([id, g]) => ({ value: id, label: t("{name} ({n} tin)", { name: g.title, n: g.n }) }))]} />
         )}
         <p className="ml-auto hidden shrink-0 items-center gap-3 text-xs text-ink-3 @5xl:flex">
           <span className="flex items-center gap-1"><Kbd>j</Kbd><Kbd>k</Kbd> {t("chọn tin")}</span>

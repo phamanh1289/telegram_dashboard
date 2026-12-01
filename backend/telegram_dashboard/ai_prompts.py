@@ -257,14 +257,15 @@ ANSWER_SHAPE = (
 # Last section of every session answer: the AI Agent list and Hôm nay show it (task_state), so nobody has to ask "xong
 # chưa / còn hỏi gì"; a "chờ trả lời" session takes the answer on its own when it comes (autobe.py).
 TASK_STATE_LINE = (
-    "- Trạng thái: gạch đầu dòng đầu tiên chỉ ghi đúng một trong `xong` (đã làm hết, có thể đóng phiên), `chờ trả lời` "
+    "- Trạng thái: gạch đầu dòng đầu tiên chỉ ghi đúng một trong `xong` (đã làm hết, có thể đóng phiên; kể cả khi việc "
+    "còn lại của tôi chỉ là test lại / chạy lại build Gradle để verify: ghi lệnh ở dòng `Cần bạn: …`), `chờ trả lời` "
     "(còn câu hỏi gửi BE / PO / QC chưa được trả lời), `cần bạn` (cần tôi quyết, kiểm tra hoặc cho sửa code). Ba từ "
-    "khóa này là mã máy đọc: giữ nguyên tiếng Việt trong backtick dù câu trả lời viết bằng ngôn ngữ nào. Sau đó mỗi "
-    "ý thật sự có một gạch đầu dòng ngắn, bỏ ý không có: `Đã sửa code: <n> file (<tóm tắt 1 dòng>)` khi phiên đã "
-    "sửa file, hoặc `Chưa sửa code` khi việc cần sửa còn chờ; `Chờ BE confirm` / `Chờ PO confirm` / `Chờ QC "
-    "confirm` (nhiều người: `Chờ BE & PO confirm`) đúng vai trò các tin hỏi `**BE:**` / `**PO:**` / `**QC:**` (mã "
-    "`#QA_BE_…` / `#QA_PO_…` trong hội thoại) còn chưa được trả lời, kèm ý đang chờ (vài chữ); `Cần bạn: …` việc "
-    "tôi phải làm; `Tiếp theo: …` bước kế tiếp sau khi có trả lời hoặc được duyệt."
+    "khóa này là mã máy đọc: giữ nguyên tiếng Việt trong backtick dù câu trả lời viết bằng ngôn ngữ nào. Sau đó mỗi ý "
+    "thật sự có một gạch đầu dòng ngắn, bỏ ý không có: `Đã sửa code: <n> file (<tóm tắt 1 dòng>)` khi phiên đã sửa "
+    "file, hoặc `Chưa sửa code` khi việc cần sửa còn chờ; `Chờ BE confirm` / `Chờ PO confirm` / `Chờ QC confirm` "
+    "(nhiều người: `Chờ BE & PO confirm`) đúng vai trò các tin hỏi `**BE:**` / `**PO:**` / `**QC:**` (mã `#QA_BE_…` / "
+    "`#QA_PO_…` trong hội thoại) còn chưa được trả lời, kèm ý đang chờ (vài chữ); `Cần bạn: …` việc tôi phải làm; "
+    "`Tiếp theo: …` bước kế tiếp sau khi có trả lời hoặc được duyệt."
 )
 TASK_ANSWER = {
     "plan": (
@@ -299,12 +300,34 @@ TASK_STATES = {"xong": "done", "chờ trả lời": "waiting", "cần bạn": "y
 def task_state(result: str | None) -> str | None:
     """Where a session stands, from the Trạng thái section of its last answer (None: an answer without one)."""
     m = _TASK_STATE.search(result or "")
-    return TASK_STATES[m[1].lower()] if m else None
+    if not m:
+        return None
+    state = TASK_STATES[m[1].lower()]
+    return "done" if state == "you" and _only_verify(result or "") else state
 
 
 _STATE_TAIL = re.compile(r"\*\*(?:Trạng thái|Status|State)\*\*(.*)", re.IGNORECASE | re.DOTALL)  # the last section
 # its "Chờ BE & PO confirm" lines only: "Đã sửa code: … (field BE trả về)" names BE without waiting on it
 _WAIT_LINE = re.compile(r"^\s*[-•*]?\s*`?(?:chờ|waiting)\b.*$", re.IGNORECASE | re.MULTILINE)
+_UNEDITED = re.compile(r"^\s*[-•*]?\s*`?(?:chưa sửa code|not edited|no code)", re.IGNORECASE | re.MULTILINE)
+# the `cần bạn` keyword line's note and the "Cần bạn: …" lines: what the session leaves me
+_YOU_LINE = re.compile(
+    r"^\s*[-•*]?\s*`?(?:cần bạn|needs you|you need)`?[ \t:.,;–-]*(.*)$", re.IGNORECASE | re.MULTILINE
+)
+_VERIFY = re.compile(r"test|kiểm (?:tra )?lại|verify|xác minh|build|gradle|assemble|chạy lại|re-?run", re.IGNORECASE)
+_DECIDE = re.compile(r"quyết|chọn|duyệt|cho phép|cho sửa|đồng ý|review|xem diff|trả lời|cung cấp|approve|decide|"
+                     r"choose|allow|answer|provide", re.IGNORECASE)  # fmt: skip
+
+
+def _only_verify(result: str) -> bool:
+    """A `cần bạn` whose every ask is only re-testing / re-running the (Gradle) build: nothing left to decide or wait
+    on, so the session can be closed (Có thể Done). Not when it still waits on someone or has edits pending."""
+    tail = _STATE_TAIL.search(result)
+    body = tail[1] if tail else ""
+    if _WAIT_LINE.search(body) or _UNEDITED.search(body):
+        return False
+    asks = [a for a in _YOU_LINE.findall(body) if a.strip(" `()")]
+    return bool(asks) and all(_VERIFY.search(a) and not _DECIDE.search(a) for a in asks)
 _ROLE = re.compile(r"\b(BE|PO|QC)\b")
 _EDITED = re.compile(r"^\s*[-•*]?\s*`?(?:đã sửa code|code edited|edited)\b", re.IGNORECASE | re.MULTILINE)
 # who the answer asks: its ask labels ("**BE:**", markdown.tsx) and the Q&A codes they become ("#QA_PO_…", qa.py)

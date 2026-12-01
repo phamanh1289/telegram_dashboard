@@ -9,14 +9,14 @@ export const CHIP_POPUP = "w-80 max-w-[calc(100vw-2rem)] origin-(--transform-ori
 /** A card under an inline chip (a ticket) while the pointer or focus is on it. Drawn in a portal, so opening it never
  *  moves the text or grows the list it sits in; mounted only while open. `open` is held by the caller, so it reads the
  *  card's data only then; a click on the chip does its own thing (the card does not toggle). `trigger`: the chip, an
- *  element taking ref and props (an <a>). */
-export function Peek({ open, onOpenChange, card, trigger, label }: {
-  open: boolean; onOpenChange: (open: boolean) => void; card: ReactNode; trigger: ReactElement; label: string;
+ *  element taking ref and props (an <a>; a <button> with `nativeButton`). */
+export function Peek({ open, onOpenChange, card, trigger, label, nativeButton = false }: {
+  open: boolean; onOpenChange: (open: boolean) => void; card: ReactNode; trigger: ReactElement; label: string; nativeButton?: boolean;
 }) {
   const popup = useRef<HTMLDivElement>(null);
   return (
     <Popover.Root open={open} onOpenChange={(o, d) => { if (d.reason !== "trigger-press") onOpenChange(o); }}>
-      <Popover.Trigger openOnHover delay={250} closeDelay={120} nativeButton={false} render={trigger}
+      <Popover.Trigger openOnHover delay={250} closeDelay={120} nativeButton={nativeButton} render={trigger}
         onFocus={() => onOpenChange(true)}
         onBlur={(e) => { if (!popup.current?.contains(e.relatedTarget)) onOpenChange(false); }} />
       <Popover.Portal>

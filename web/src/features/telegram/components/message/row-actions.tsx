@@ -173,13 +173,15 @@ export function MessageActions({
 }) {
   const t = useT();
   const { done, pinned, mark, togglePin } = useTagMark(m, onDone);
+  const quiet = use(QuietDone);
   return (
     <>
       <Hint side="bottom" title={done ? t("Mở lại (x)") : t("Xong (x)")}
-        text={done ? t("Đánh dấu chưa xử lý.") : t("Không cần trả lời / đã xử lý nơi khác; thả reaction trên Telegram. Không muốn thả reaction: Shift+bấm (Shift+x).")}>
+        text={done ? t("Đánh dấu chưa xử lý.") : quiet ? t("Không cần trả lời / đã xử lý nơi khác; không thả reaction trên Telegram. Muốn thả reaction: Shift+bấm hoặc menu ⋯.")
+          : t("Không cần trả lời / đã xử lý nơi khác; thả reaction trên Telegram. Không muốn thả reaction: Shift+bấm (Shift+x).")}>
         <Button type="button" size="xs" variant="ghost" className={cn(!done && "text-ok hover:bg-ok-wash hover:text-ok")} aria-busy={mark.isPending} disabled={mark.isPending}
           aria-label={done ? t("Mở lại") : t("Xong")}
-          onClick={(e) => mark.mutate({ handled: !done, react: !e.shiftKey })}>
+          onClick={(e) => mark.mutate({ handled: !done, react: quiet === e.shiftKey })}>
           {done ? <RotateCcw /> : <CheckCheck />}{done ? t("Mở lại") : t("Xong")}
         </Button>
       </Hint>

@@ -210,12 +210,15 @@ export function useSync(baseline: string) {
       src.addEventListener("change", () => void drain());
       src.addEventListener("reset", (e) => reset(JSON.parse((e as MessageEvent).data).cursor));
       let loop: number | undefined; // the server's Báo lại revision: read the list again when it moves (and on (re)connect)
+      let watch: number | undefined; // Lắng nghe's revision: a new tab's look-back (it runs after the add returns) or a live message
       let auto: [number, string] | undefined; // Vòng BE tự chạy (autobe.py): [revision, last failure]
       src.addEventListener("status", (e) => {
-        const { state, detail, loop: rev, auto: a } = JSON.parse((e as MessageEvent).data) as { state: Status["state"]; detail?: string | null; loop?: number; auto?: [number, string] };
+        const { state, detail, loop: rev, watch: w, auto: a } = JSON.parse((e as MessageEvent).data) as { state: Status["state"]; detail?: string | null; loop?: number; watch?: number; auto?: [number, string] };
         qc.setQueryData<Status>(["status"], (s) => (s ? { ...s, state, detail: detail ?? null } : s));
         if (rev !== loop) void qc.invalidateQueries({ queryKey: ["loopback"] });
         loop = rev;
+        if (w !== watch) void qc.invalidateQueries({ queryKey: ["watch"] });
+        watch = w;
         if (a && a[0] !== auto?.[0]) {
           void qc.invalidateQueries({ queryKey: ["tasks"] }); // a session it started / went on
           if (auto && a[1] && a[1] !== auto[1]) toast({ text: t("Vòng BE tự chạy: {e}", { e: a[1] }) });

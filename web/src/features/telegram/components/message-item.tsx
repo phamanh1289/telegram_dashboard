@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClock, Check, CheckCheck, ChevronDown, CornerDownRight, PenLine, Pin, RotateCcw, Star, Users } from "lucide-react";
+import { AlarmClock, Check, CheckCheck, ChevronDown, PenLine, Pin, RotateCcw, Star, Users } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/shared/components/avatar";
 import { Feat, FEATS } from "@/shared/components/ui/feat";
@@ -16,6 +16,7 @@ import { cn } from "@/shared/lib/utils";
 import { type Key, useT } from "@/shared/lib/i18n";
 import { MEDIA, nameColor, richText } from "@/features/telegram/components/message/rich-text";
 import { RowActions } from "@/features/telegram/components/message/row-actions";
+import { ReplyOrigin } from "@/features/telegram/components/message/reply-origin";
 import { snoozeHint } from "@/features/telegram/components/message/snooze-menu";
 import { AnswersFor, byState, DeepFeat, SentBadge, TaskFeat } from "@/features/telegram/components/message/badges";
 import { ContextPanel } from "@/features/telegram/components/message/context-panel";
@@ -242,13 +243,7 @@ function RowWhen({ m, clock, tasks, live, bare, quote, onQuote }: {
         </time>
         {m.edit_date && <span>{t("đã sửa")}</span>}
         {m.reply_to_id && !bare && (
-          <Hint side="bottom" text={t("Tới tin gốc trong danh sách; không có trong danh sách thì hiện ngay dưới tin")}>
-            <button type="button" aria-label={t("Tới tin gốc #{id}", { id: m.reply_to_id })} aria-expanded={quote}
-              onClick={(e) => (quote || !revealMessage(e.currentTarget.closest("ol"), m.reply_to_id!)) && onQuote()}
-              className={cn("inline-flex items-center gap-1 rounded-sm hover:text-hl-2", quote && "text-hl-2")}>
-              <CornerDownRight className="size-3" aria-hidden />{t("tin gốc")}
-            </button>
-          </Hint>
+          <ReplyOrigin m={m} quote={quote} onClick={(e) => (quote || !revealMessage(e.currentTarget.closest("ol"), m.reply_to_id!)) && onQuote()} />
         )}
         <span className={FEATS}>
           {byState(agent.filter(settled)).map((g) => <TaskFeat key={g[0].id} tk={g[0]} more={g.length - 1} />)}

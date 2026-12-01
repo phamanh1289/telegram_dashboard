@@ -1,5 +1,7 @@
 import type { Dict } from "..";
 
+const msgs = (n: number | string) => (Number(n) === 1 ? "1 message" : `${n} messages`);
+
 // English for the Lắng nghe tab (its child tabs: watch-tabs) (watch-inbox, lib/watch, its Settings card and loading scene); keys: the Vietnamese source.
 export default {
   "tin chưa đọc": "unread",
@@ -20,7 +22,9 @@ export default {
   "{n} tin đã đọc": "{n} read",
   "{n} tin chưa đọc": "{n} unread",
   "Lọc theo người": "Filter by person",
-  "Mọi người ({n})": "Everyone ({n})",
+  "Cả tab ({n} tin)": (v) => `Whole tab (${msgs(v.n)})`,
+  "Mọi nhóm ({n} tin)": (v) => `All groups (${msgs(v.n)})`,
+  "{name} ({n} tin)": (v) => `${v.name} (${msgs(v.n)})`,
   "Đánh dấu đã đọc mọi tin đang hiện": "Mark every message shown as read",
   "Đọc hết": "Read all",
   "Chưa lắng nghe ai": "Not listening to anyone yet",

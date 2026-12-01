@@ -76,6 +76,7 @@ export default {
   "Tới tin gốc trong danh sách; không có trong danh sách thì hiện ngay dưới tin": "Go to the original message in the list; when it is not in the list, it shows right below",
   "Tới tin gốc #{id}": "Go to original message #{id}",
   "tin gốc": "original",
+  "Tin gốc #{id}": "Original message #{id}",
   "Ảnh trong tin": "Photo in the message",
   "[{kind}, chưa tải]": "[{kind}, not loaded]",
   "Bạn là QC của {ids} và tin này báo đã fix / có build: cần test lại": "You are the QC of {ids} and this message says it is fixed / has a build: retest needed",

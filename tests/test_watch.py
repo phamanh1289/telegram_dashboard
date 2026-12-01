@@ -20,12 +20,13 @@ def test_watch_keeps_listed_senders_and_reopens_on_edit_or_delete(client):
 
     r = client.put("/api/watch/seen", json={"items": [{"chat_id": A, "message_id": "1"}], "seen": True}, headers=H)
     assert r.status_code == 204 and _items(client)[0][2] is True
+    rev = store.watch_rev
     store.watch_store([("Alpha", msg(A, 1, "đổi màu nút", sender="44"))])  # refetched, same version
-    assert _items(client)[0][2:4] == (True, False)
+    assert _items(client)[0][2:4] == (True, False) and store.watch_rev == rev  # nothing new: the page is not told
     store.watch_store([("Alpha", msg(A, 1, "đổi màu nút", edit=100, sender="44"))])  # edit_date only (reaction…)
     assert _items(client)[0][2:4] == (True, False)
     store.watch_store([("Alpha", msg(A, 1, "đổi màu nút sang xanh", edit=200, sender="44"))])  # they changed it
-    assert _items(client) == [("1", "đổi màu nút sang xanh", False, True, False)]
+    assert _items(client) == [("1", "đổi màu nút sang xanh", False, True, False)] and store.watch_rev > rev  # to SSE
 
     store.watch_seen([(A, 1)], True)
     assert store.watch_deleted(None, [1]) == 1  # basic-group deletion: no chat id

@@ -283,6 +283,19 @@ def test_task_state_survives_an_answer_in_english():
     assert task_state("**Summary**\n- status unknown") is None  # no section: not guessed
 
 
+def test_task_state_needs_you_only_to_verify_is_done():
+    from telegram_dashboard.ai_prompts import task_state
+
+    head = "**Tóm tắt**\n- x\n\n**Trạng thái**\n- `cần bạn`\n- Đã sửa code: 2 file (x)\n"
+    assert task_state(head + "- Cần bạn: chạy `./gradlew :app:assembleDebug` để verify, gửi log lỗi nếu có") == "done"
+    assert task_state(head + "- Cần bạn: test lại màn Login trên máy thật") == "done"
+    assert task_state("**Status**\n- `cần bạn` (rebuild and retest)") == "done"
+    assert task_state(head + "- Cần bạn: chọn A hay B rồi build lại") == "you"  # a decision left
+    assert task_state(head + "- Cần bạn: build lại\n- Chờ BE confirm: field x") == "you"  # still waits
+    assert task_state("**Trạng thái**\n- `cần bạn`\n- Chưa sửa code\n- Cần bạn: test lại") == "you"  # edits pending
+    assert task_state("**Trạng thái**\n- `cần bạn`") == "you"  # nothing said: not guessed
+
+
 def test_task_waits_names_who_a_waiting_session_waits_on():
     from telegram_dashboard.ai_prompts import result_meta, task_edited, task_waits
 
