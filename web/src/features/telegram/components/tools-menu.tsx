@@ -2,7 +2,7 @@
 
 import { Combobox } from "@base-ui/react/combobox";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AtSign, Bot, Forward, Hash, type LucideIcon, Plus, Star, UserX, X } from "lucide-react";
+import { AtSign, Bot, Ear, Forward, Hash, type LucideIcon, Plus, Star, UserX, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/shared/components/ui/button";
@@ -11,7 +11,7 @@ import { PILL_SPRING } from "@/shared/components/ui/segmented";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { api, errorText, type Member, type Rule, type RuleAdded } from "@/shared/lib/api";
 import { type Key, t as tPlain, useT } from "@/shared/lib/i18n";
-import { ignoreSender } from "@/features/telegram/lib/inbox";
+import { ignoreSender, rulesQuery } from "@/features/telegram/lib/inbox";
 import { toast } from "@/shared/lib/notifications";
 import { aboutMe, useRole, usesCode } from "@/shared/lib/prefs";
 import { fold } from "@/shared/lib/utils";
@@ -24,6 +24,7 @@ const KINDS: { kind: Rule["kind"]; label: Key; desc: Key; icon: LucideIcon; wash
   { kind: "priority", label: "Luôn ưu tiên", desc: "Tag của họ lên đầu Việc cần xử lý, quá hạn ở nửa ngưỡng.", icon: Star, wash: "bg-ok-wash", ink: "text-ok" },
   { kind: "relay", label: "Tự chuyển vào phiên", desc: "Trả lời của họ cho câu hỏi phiên AI Agent đã gửi tự chạy tiếp trong phiên đó.", icon: Forward, wash: "bg-info-wash", ink: "text-info" },
   { kind: "agent", label: "Tự giao AI Agent", desc: "Mỗi tin mới của họ tự mở một phiên AI Agent chỉ đọc.", icon: Bot, wash: "bg-hl-wash", ink: "text-hl" },
+  { kind: "watch", label: "PO/PM", desc: "Mọi tin họ gửi trong nhóm về tab PO/PM, kể cả không tag bạn.", icon: Ear, wash: "bg-signal-wash", ink: "text-signal-2" },
   // who an AI Agent session's ask to BE / PO / QC tags (ai.role_tags): in its prompt, and added on send when missing
   { kind: "tag_be", label: "Bot BE", desc: "Được tag ở đầu câu hỏi phiên AI gửi BE.", icon: AtSign, wash: "bg-info-wash", ink: "text-info" },
   { kind: "tag_po", label: "PO", desc: "Được tag ở đầu câu hỏi phiên AI gửi PO.", icon: AtSign, wash: "bg-info-wash", ink: "text-info" },
@@ -31,7 +32,6 @@ const KINDS: { kind: Rule["kind"]; label: Key; desc: Key; icon: LucideIcon; wash
 ];
 const isTag = (kind: Rule["kind"]) => kind.startsWith("tag_");
 
-export const rulesQuery = { queryKey: ["rules"], queryFn: ({ signal }: { signal: AbortSignal }) => api<Rule[]>("/rules", { signal }) };
 
 /** How many rules of these kinds exist: the count beside a folded Settings card's title. */
 export function RulesCount({ kinds }: { kinds: Rule["kind"][] }) {
@@ -136,9 +136,9 @@ export function RulesSection({ kinds }: { kinds: Rule["kind"][] }) {
                       pick={(m) => ignoreSender({ sender_id: m.user_id, sender_name: m.name })} />
                   </motion.li>
                 )}
-                {(kind === "priority" || isTag(kind)) && (
+                {(kind === "priority" || kind === "watch" || isTag(kind)) && (
                   <motion.li key="add" layout="position" className="flex">
-                    <SenderPicker taken={list.map((r) => r.value)} label={kind === "priority" ? t("Người gửi luôn ưu tiên") : t("Tag {role} khi AI Agent hỏi", { role: t(label) })}
+                    <SenderPicker taken={list.map((r) => r.value)} label={kind === "priority" ? t("Người gửi luôn ưu tiên") : kind === "watch" ? t("Thêm PO / PM cần lắng nghe") : t("Tag {role} khi AI Agent hỏi", { role: t(label) })}
                       pick={(m) => api<RuleAdded>("/rules", { method: "POST", json: { kind, value: m.user_id, label: m.name } })} />
                   </motion.li>
                 )}

@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { AUTO_BRIEF } from "@/features/telegram/components/briefing-page";
 import { BUILTIN_WAITS, ROLE_WAITS, saveWaitChoices, toChoice, useWaitChoices, WAIT_ON, waitName } from "@/features/telegram/components/briefing/waits";
-import { ADD_CHIP, POP, RulesCount, RulesSection, rulesQuery } from "@/features/telegram/components/tools-menu";
+import { ADD_CHIP, POP, RulesCount, RulesSection } from "@/features/telegram/components/tools-menu";
+import { rulesQuery } from "@/features/telegram/lib/inbox";
 import { Card, quietBtn, Row, usePrivacy } from "@/features/settings/components/parts";
 import { TelegramLogin } from "@/features/telegram/components/login";
 import { ScanPicker } from "@/features/telegram/components/scan-picker";
@@ -96,6 +97,10 @@ export function TelegramGroup() {
         <Switch label={t("Tự tóm tắt Briefing")} checked={autoBrief} onChange={(v) => { setAutoBrief(v); setPref(AUTO_BRIEF, v ? null : "0"); }} />
       </Row>
       <WaitChoicesRow />
+    </Card>
+
+    <Card badge={<RulesCount kinds={["watch"]} />} title="Lắng nghe PO/PM" info="Mọi tin những người này gửi trong các nhóm (kể cả không tag bạn) về tab PO/PM để đọc lại; tin họ sửa hay xóa sau khi bạn đọc quay lại Chưa đọc. Thêm người: lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý.">
+      <RulesSection kinds={["watch"]} />
     </Card>
 
     <Card advanced badge={<RulesCount kinds={["sender", "keyword"]} />} title="Luôn bỏ qua" info="Tag khớp tự sang Đã xử lý, không báo; tin của người gửi trong danh sách cũng không vào tóm tắt Briefing / Digest. Thêm người gửi ở đây hoặc bằng “Luôn bỏ qua …” trong menu Hoãn của một tin. Bấm × trên chip để nhận thông báo lại; tag đã dọn trước đó không tự mở lại.">

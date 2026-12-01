@@ -16,7 +16,7 @@ import { Hint } from "@/shared/components/ui/hint";
 import { Kbd } from "@/shared/components/ui/kbd";
 import { Segmented } from "@/shared/components/ui/segmented";
 import { errorText, type Message, type PendingItem, type Task } from "@/shared/lib/api";
-import { acted, COMPOSER, getMessage, inQaPage, msgKey, openReplyById, PartialError, pendingQuery, pinAll, QaCodes, scanLines, setHandled, settled, taskListQuery, useListShortcuts, useScan, useTasks, waitLabel } from "@/features/telegram/lib/inbox";
+import { acted, COMPOSER, getMessage, msgKey, offTodo, openReplyById, PartialError, pendingQuery, pinAll, QaCodes, scanLines, setHandled, settled, taskListQuery, useListShortcuts, useScan, useTasks, useWatchSenders, waitLabel } from "@/features/telegram/lib/inbox";
 import { useNow } from "@/shared/hooks/use-now";
 import { fold } from "@/shared/lib/utils";
 import { type LoopItem, loopKey, useDoneLoop, useLoopBack } from "@/features/telegram/lib/report-back";
@@ -98,11 +98,11 @@ export function PendingInbox({
   // Search tag text only, ignoring case and Vietnamese accents. Deferred: typing stays responsive over 300 rows.
   const needle = fold(useDeferredValue(search).trim());
   // To-do leaves the tags Q&A shows to it (pinned ones stay: you kept them on purpose).
-  const codes = use(QaCodes);
+  const codes = use(QaCodes), po = useWatchSenders();
   const found = useMemo(() => {
-    const all = (q.data ?? []).filter((p) => pinned || !inQaPage(codes, p.message));
+    const all = (q.data ?? []).filter((p) => pinned || !offTodo(codes, po, p.message));
     return needle ? all.filter((p) => fold(p.message.text).includes(needle)) : all;
-  }, [q.data, needle, pinned, codes]);
+  }, [q.data, needle, pinned, codes, po]);
   // Group filter: most tags first; a group that empties out falls back to all.
   const groups = useMemo(() => {
     const m = new Map<string, { title: string; n: number }>();
@@ -121,10 +121,10 @@ export function PendingInbox({
   const todo = useQuery({ ...pendingQuery(range), enabled: !!onTab }).data;
   useQuery({ ...pendingQuery(range, true), enabled: !!onTab });
   const [waiting, working] = useMemo(() => {
-    const open = (todo ?? []).filter((p) => !inQaPage(codes, p.message));
+    const open = (todo ?? []).filter((p) => !offTodo(codes, po, p.message));
     const n = open.filter((p) => acted(p, tasks)).length;
     return [open.length - n, n];
-  }, [todo, codes, tasks]);
+  }, [todo, codes, po, tasks]);
   const sections = useMemo(
     () => sectionsOf(view === "pinned" ? inGroup : inGroup.filter((p) => acted(p, tasks) === (view === "working")), view, now, tasks),
     [inGroup, view, now, tasks],

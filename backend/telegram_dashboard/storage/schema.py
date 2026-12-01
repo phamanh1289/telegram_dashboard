@@ -378,10 +378,24 @@ def _message_fts(c):
     c.execute("INSERT INTO message_fts(message_fts) VALUES ('rebuild')")
 
 
+def _watched(c):
+    """Tab PO/PM: every message of the people Settings › Lắng nghe PO/PM lists (rules `watch`), tag or not, kept apart
+    from the tags in `messages`. `data`: the StoredMessage JSON; `seen` cleared again when they edit or delete it."""
+    c.execute("""CREATE TABLE IF NOT EXISTS watched (
+  chat_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+  chat_title TEXT NOT NULL DEFAULT '', sender_id TEXT NOT NULL, date INTEGER NOT NULL, edit_date INTEGER,
+  data TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0,
+  edited INTEGER NOT NULL DEFAULT 0,   -- edited after it was first kept
+  deleted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (chat_id, message_id))""")
+    c.execute("CREATE INDEX IF NOT EXISTS watched_date ON watched(date)")
+
+
 MIGRATIONS = [
     _add_missing_columns, _task_kind, _task_ai, _task_done, _chat_purged, _pending_indexes, _drop_grants,
     _handled_by, _outbox_quote, _priority, _deep_anchor, _task_git_base, _task_ref_qa, _snooze_on,
     _task_ref_ask, _rule_extra, _flag_indexes, _text_fold, _flow_jobs, _docs,
     _doc_parts_by_doc, _doc_parent, _doc_revs, _doc_ai, _doc_added, _message_file, _doc_ordinal,
-    _messages_date, _message_fts,
+    _messages_date, _message_fts, _watched,
 ]  # fmt: skip

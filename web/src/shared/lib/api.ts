@@ -15,6 +15,7 @@ export type Project = S["ProjectDTO"];
 export type Task = S["TaskDTO"];
 export type DataStats = S["DataStats"];
 export type PendingItem = S["PendingItem"];
+export type WatchItem = S["WatchItem"];
 export type Follow = S["Follow"];
 export type FollowWait = S["FollowWait"];
 export type FollowChange = S["FollowChange"];

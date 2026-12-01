@@ -41,6 +41,8 @@ from ..models import (
     TelegramScan,
     TelegramSignIn,
     TelegramSignInResult,
+    WatchItem,
+    WatchSeenRequest,
     WeekStats,
     to_dto,
 )
@@ -230,6 +232,23 @@ def build_router(
         return [PendingItem(chat_title=t, message=m) for t, m in rows]
 
 
+    @router.get("/api/watch")
+    async def watch(
+        request: Request, since: datetime | None = None, until: datetime | None = None
+    ) -> list[WatchItem]:
+        """Tab PO/PM: messages of the people Settings › Lắng nghe PO/PM lists, newest first."""
+        s = S(request)
+        rows = await s.db.read(s.store.list_watched, since, until)
+        return [WatchItem(chat_title=t, message=to_dto(m), seen=seen, edited=ed) for t, m, seen, ed in rows]
+
+
+    @router.put("/api/watch/seen", status_code=204)
+    async def watch_seen(body: WatchSeenRequest, request: Request) -> None:
+        s = S(request)
+        refs = [(r.chat_id, int_or_404(r.message_id, "message_not_found")) for r in body.items]
+        await s.db.write(s.store.watch_seen, refs, body.seen)
+
+
     @router.get("/api/snoozed")
     async def snoozed(request: Request) -> list[PendingItem]:
         """Tags hidden for now: Hôm nay lists them under "Bạn đang chờ"."""
@@ -323,8 +342,12 @@ def build_router(
         s = S(request)
         mid = int_or_404(message_id, "message_not_found")
         stored = await s.db.read(s.store.get_message, chat_id, mid) is not None
-        if not stored and not await s.db.read(s.store.is_tracking, chat_id):
-            raise ApiError(404, "message_not_found")  # around kept tags, or any message of a tracked group (Cả nhóm)
+        if not (
+            stored
+            or await s.db.read(s.store.is_tracking, chat_id)
+            or await s.db.read(s.store.is_watched, chat_id, mid)
+        ):  # around kept tags, any message of a tracked group (Cả nhóm), or a PO/PM one (any group)
+            raise ApiError(404, "message_not_found")
         live = await live_reads.click(s.bridge.fetch_context(chat_id, mid))
         # Live copies don't know which of them are kept tags marked done: take that from the store.
         ids = [m.message_id for m in live]
@@ -392,6 +415,8 @@ def build_router(
             else:
                 extra = body.model_dump_json(include={"project", "role", "platform", "intro"})
         rule, cleared = await s.db.write(s.store.add_rule, body.kind, body.value, body.label, extra)
+        if body.kind == "watch":
+            await s.bridge.watch_changed(True)
         refs = [MessageRef(chat_id=c, message_id=str(m)) for c, m in cleared]
         return RuleAdded(rule=RuleDTO(**rule), handled=len(refs), cleared=refs)
 
@@ -400,6 +425,7 @@ def build_router(
     async def remove_rule(rule_id: int, request: Request) -> None:
         s = S(request)
         await s.db.write(s.store.remove_rule, rule_id)
+        await s.bridge.watch_changed(False)
 
 
     @router.put("/api/telegram/app", status_code=204)

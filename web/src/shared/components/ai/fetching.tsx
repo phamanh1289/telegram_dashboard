@@ -12,7 +12,7 @@ import { cn } from "@/shared/lib/utils";
 // Waiting on YouTrack / Telegram: one frame (shown at least AI_WAIT_MS via useAiWait, zoomed down in a narrow box, rotating lines, a running bar),
 // one scene per feature that acts out what the feature does with the data. Scenes draw in a 320 × 160 box; paths are in its px.
 
-export type FetchKind = "waiting" | "tickets" | "release" | "people" | "chat" | "inbox" | "history" | "qa" | "brief" | "agent" | "digest" | "today" | "update" | "restart" | "deep" | "code" | "runs" | "sessions" | "flow" | "flowDoc" | "flowHtml" | "flowSave" | "docs" | "zeplin";
+export type FetchKind = "waiting" | "tickets" | "release" | "people" | "chat" | "inbox" | "history" | "qa" | "brief" | "agent" | "digest" | "today" | "update" | "restart" | "deep" | "code" | "runs" | "sessions" | "flow" | "flowDoc" | "flowHtml" | "flowSave" | "docs" | "zeplin" | "watch";
 
 /** Each scene's rotating lines, as keys: translated where shown. */
 const LINES: Record<FetchKind, Key[]> = {
@@ -39,6 +39,7 @@ const LINES: Record<FetchKind, Key[]> = {
   flowSave: ["Đang nhúng ảnh Zeplin vào file…", "Đang tải file lên ticket", "Đang thay file cũ trên ticket", "Đang ghi bình luận thay đổi", "Sắp xong rồi"],
   docs: ["AI đang mở kho tài liệu", "Đang lật từng tài liệu", "Đang soi đoạn khớp từ khóa", "Đang tô chữ khớp", "Sắp xong rồi"],
   zeplin: ["AI đang kết nối Zeplin", "Đang tìm màn có tên này", "Đang mở thiết kế Web và Mobile", "Đang tải ảnh thiết kế", "Sắp xong rồi"],
+  watch: ["AI đang kết nối Telegram", "Đang lắng nghe PO / PM trong các nhóm", "Đang nhặt tin của họ, kể cả không tag bạn", "Đang dò tin họ đã sửa hay xóa", "Sắp xong rồi"],
   agent: ["Đang đọc tin cần xử lý", "Đang mở ticket, link trong tin", "Đang ghép phân tích và yêu cầu thêm", "Đang mở dự án", "Đang khởi động phiên AI Agent"],
 };
 
@@ -489,6 +490,17 @@ const SCENES: Record<FetchKind, Scene> = {
     <Tile label="Telegram" className="top-1/2 left-1 -translate-y-1/2"><Tg /></Tile>
     <Bot ring className="top-1/2 left-[138px] size-16 -translate-x-1/2 -translate-y-1/2" size="size-11" />
     <Sheet rows={[[58, C.err], [44, C.err], [62, C.warn], [40, C.info]]} />
+  </>,
+
+  // PO/PM: the groups' chatter streams past along the bottom; only the PO / PM messages lift into the robot, which files
+  // them for you to read, the changed ones (edited) first
+  watch: ({ t }) => <>
+    {(["Dev", "QC", "BE", "Dev", "QC"] as const).map((s, k) => <Fly key={`p${k}`} k={k} gap={0.55} dur={2.8} path="M44 104C110 112 190 112 268 104" className={cn(CHIP, "opacity-50")}>{s}</Fly>)}
+    {([["PO", C.warn], ["PM", C.info], [`PO · ${t("đã sửa")}`, C.err], ["PM", C.info]] as const)
+      .map(([s, c], k) => <Fly key={k} k={k} gap={0.7} dur={2.6} dot={c} path="M44 80C72 52 96 52 123 80">{s}</Fly>)}
+    <Tile label="Telegram" className="top-1/2 left-1 -translate-y-1/2"><Tg /></Tile>
+    <Bot ring className="top-1/2 left-[138px] size-16 -translate-x-1/2 -translate-y-1/2" size="size-11" />
+    <Sheet rows={[[58, C.err], [44, C.warn], [62, C.info], [40, C.warn]]} />
   </>,
 
   // the digest's conversation: messages pop up day by day along a timeline, the picked range sweeps over them

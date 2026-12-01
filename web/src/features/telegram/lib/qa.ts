@@ -4,7 +4,7 @@ import { useIsFetching, useQueries, useQuery, useQueryClient, type QueryClient, 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { api, errorText, type Member, type Message, type QaItem, type QaList } from "@/shared/lib/api";
 import { t as tr } from "@/shared/lib/i18n";
-import { acted, inQaPage, msgKey, openQa, pendingQuery, QA_CODE, qaAskKey, SESSION_CODE, useTasks } from "@/features/telegram/lib/inbox";
+import { acted, msgKey, offTodo, openQa, pendingQuery, QA_CODE, qaAskKey, SESSION_CODE, useTasks, useWatchSenders } from "@/features/telegram/lib/inbox";
 import { useNow } from "@/shared/hooks/use-now";
 import { toast } from "@/shared/lib/notifications";
 import { getPref, notifyPreview, onPrefs, readNotify, readQaAnswerBy, setPref, useQaRemind } from "@/shared/lib/prefs";
@@ -214,7 +214,8 @@ export function useWaitingCount(on: boolean) {
   const codes = useMemo(() => codesOf(datas), [datas]);
   const tasks = useTasks();
   const rows = useQuery({ ...pendingQuery(""), enabled: on, refetchInterval: on && 60_000 }).data;
-  return useMemo(() => (on ? (rows ?? []).filter((p) => !inQaPage(codes, p.message) && !acted(p, tasks)).length : 0), [on, rows, codes, tasks]);
+  const po = useWatchSenders(); // their tags wait on the PO/PM page
+  return useMemo(() => (on ? (rows ?? []).filter((p) => !offTodo(codes, po, p.message) && !acted(p, tasks)).length : 0), [on, rows, codes, po, tasks]);
 }
 
 /** The groups you asked lately (newest 8): their new replies (`by` group, `total`), your questions waiting for a nudge

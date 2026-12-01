@@ -99,6 +99,8 @@ def test_context_is_live_around_kept_tags_and_tracked_messages(client):
     assert ids == [str(i) for i in range(1, 16)]
     assert client.get(f"/api/chats/{A}/messages/11/context").status_code == 200  # Cả nhóm: a tracked group's message
     assert client.get(f"/api/chats/{B}/messages/11/context").status_code == 404  # an untracked group
+    store.watch_store([("Beta", msg(B, 11, "po", sender="44"))])
+    assert client.get(f"/api/chats/{B}/messages/11/context").status_code == 200  # tab PO/PM: any group
     # A kept tag marked done shows as done in the live thread; the rest stay as Telegram has them.
     store.set_handled(A, 10, True)
     done = [m["message_id"] for m in client.get(f"/api/chats/{A}/messages/10/context").json() if m["handled"]]

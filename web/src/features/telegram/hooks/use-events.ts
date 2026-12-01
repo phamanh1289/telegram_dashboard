@@ -100,6 +100,7 @@ export function applyChanges(qc: QueryClient, items: ChangeItem[]) {
   if (touched.size || items.some((it) => it.message_id === null)) {
     void qc.invalidateQueries({ queryKey: ["chats"] });
     void qc.invalidateQueries({ queryKey: ["pending"] });
+    void qc.invalidateQueries({ queryKey: ["watch"] }); // a PO/PM tag marked done is read there now (storage _mark)
   }
   // A task's tag, or a message sent along to it, changed (e.g. marked done, which closes the session): its row on AI
   // Agent shows that state

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bookmark, Eye, Filter, Inbox, MessageCircleQuestion, Plus, Search, Sparkles, Sun } from "lucide-react";
+import { ArrowRight, Bookmark, Ear, Eye, Filter, Inbox, MessageCircleQuestion, Plus, Search, Sparkles, Sun } from "lucide-react";
 import { AiBotIcon } from "@/shared/components/ai/chat";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -22,7 +22,7 @@ import { aiFilterApply, applyRoleView, applyView, readViews, roleViews } from ".
 export const PAGE_LABEL: Record<Page, Key> = { home: "Trang chủ", tickets: "Ticket", dash: "Dashboard", release: "Release", people: "Thành viên", ai: "Lịch sử AI" };
 
 /** The Telegram module's pages, in this sidebar and ⌘K too: one nav for both modules. */
-export const TG_PAGES = [["/?chat=__today__", "Hôm nay", Sun], ["/?chat=__all__", "Việc cần xử lý", Inbox], ["/?chat=__qa__", "Q&A", MessageCircleQuestion],
+export const TG_PAGES = [["/?chat=__today__", "Hôm nay", Sun], ["/?chat=__all__", "Việc cần xử lý", Inbox], ["/?chat=__watch__", "PO/PM", Ear], ["/?chat=__qa__", "Q&A", MessageCircleQuestion],
   ["/?chat=__briefing__", "Briefing", Sparkles], ["/?chat=__tasks__", "AI Agent", AiBotIcon]] as const;
 
 export function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {

@@ -41,7 +41,7 @@ const KINDS: [RegExp, LucideIcon, string][] = [
 const kindOf = (line: string) => KINDS.find(([re]) => re.test(line.replace(/^[*`_]+/, ""))) ?? [/./, Dot, "text-ink-3"] as const;
 
 /** `waits`: who a waiting answer waits on, as the server read it (the list's words, "Chờ BE & PO confirm"); `qa`: the
- *  session's Q&A threads (codes that open the Q&A tab), shown while it waits. */
+ *  session's Q&A threads (codes that open the Q&A tab), in any state: a `cần bạn` answer often also waits on BE / PO. */
 export function StateCard({ s, waits, qa }: { s: StateSection; waits?: string[]; qa?: ReactNode }) {
   const t = useT();
   return (
@@ -63,7 +63,7 @@ export function StateCard({ s, waits, qa }: { s: StateSection; waits?: string[];
           })}
         </ul>
       )}
-      {s.state === "waiting" && qa}
+      {qa}
     </section>
   );
 }

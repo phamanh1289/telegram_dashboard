@@ -17,7 +17,7 @@ import { JumpDown } from "@/shared/components/ui/jump-down";
 import { PurgeChat } from "@/features/telegram/components/purge-chat";
 import { useChatMessages, type View } from "@/features/telegram/hooks/use-chat-messages";
 import { ApiError, errorText, type Message } from "@/shared/lib/api";
-import { inQaPage, markAllHandled, msgKey, QaCodes, useListShortcuts, useTasks } from "@/features/telegram/lib/inbox";
+import { markAllHandled, msgKey, offTodo, QaCodes, useListShortcuts, useTasks, useWatchSenders } from "@/features/telegram/lib/inbox";
 import { useNow } from "@/shared/hooks/use-now";
 import { toast } from "@/shared/lib/notifications";
 import { smooth } from "@/shared/lib/utils";
@@ -71,13 +71,13 @@ export function MessageList({
   }, [search]);
 
   const { query, pollError } = useChatMessages(chatId, q, range, view);
-  // Cả nhóm leaves out tags (handled in Chưa / Đã xử lý); the tag views leave out those Q&A shows. Either way the one
+  // Cả nhóm leaves out tags (handled in Chưa / Đã xử lý); the tag views leave out those Q&A / PO/PM show. Either way the one
   // opened here stays.
-  const codes = use(QaCodes);
+  const codes = use(QaCodes), po = useWatchSenders();
   const all = useMemo(
     () => (query.data ? [...query.data.pages].reverse().flatMap((p) => p.items) : [])
-      .filter((m) => m.message_id === focus || (live ? !m.kept : !inQaPage(codes, m))),
-    [query.data, live, focus, codes],
+      .filter((m) => m.message_id === focus || (live ? !m.kept : !offTodo(codes, po, m))),
+    [query.data, live, focus, codes, po],
   );
   // Sender filter, over the loaded pages ("Tải tin cũ hơn" brings in more). "" = everyone.
   // ponytail: client-side, so it only sees what is loaded; a server-side filter if long histories need it.

@@ -449,6 +449,9 @@ async def main():
             m.date = now - timedelta(minutes=len(tags) - k)
         found = [(TITLES[m.chat_id], "supergroup", m, False) for m in tags]
         await app.state.db.write(app.state.store.store_mentions, found)
+        # Tab PO/PM: what B's first sender wrote, kept but hidden until Settings › Lắng nghe PO/PM lists them.
+        po = fake.history[B][0].sender_id
+        await app.state.db.write(app.state.store.watch_store, [(TITLES[m.chat_id], m) for m in tags if m.sender_id == po])
         # A read-only AI Agent session that never ran: its composer's "Cho sửa code" (inbox.spec).
         await app.state.db.write(app.state.store.add_task, "20260101-000000-e2e001", None, None, str(tmp),
                                  "Phiên plan e2e", title="Phiên plan e2e")  # fmt: skip

@@ -8,18 +8,18 @@ import { Fold } from "@/shared/components/ui/fold";
 import { Hint } from "@/shared/components/ui/hint";
 import { type Message, type Task } from "@/shared/lib/api";
 import { msgKey, settled, useHasDraft, waitLabel } from "@/features/telegram/lib/inbox";
-import { toast } from "@/shared/lib/notifications";
 import { smooth } from "@/shared/lib/utils";
 import { clockLabel, timeLabel } from "@/shared/lib/time";
 import { readOverdueHours, useRole } from "@/shared/lib/prefs";
 import { useRetest } from "@/features/youtrack/lib/watch";
 import { cn } from "@/shared/lib/utils";
-import { type Key, t, useT } from "@/shared/lib/i18n";
+import { type Key, useT } from "@/shared/lib/i18n";
 import { MEDIA, nameColor, richText } from "@/features/telegram/components/message/rich-text";
 import { RowActions } from "@/features/telegram/components/message/row-actions";
 import { snoozeHint } from "@/features/telegram/components/message/snooze-menu";
 import { AnswersFor, byState, DeepFeat, SentBadge, TaskFeat } from "@/features/telegram/components/message/badges";
 import { ContextPanel } from "@/features/telegram/components/message/context-panel";
+import { Evidence } from "@/features/telegram/components/digest-page";
 import { TgFile } from "@/features/docs/components/tg-file";
 
 export type MessageItemProps = {
@@ -61,6 +61,7 @@ function MessageRow({
 }: MessageItemProps) {
   const t = useT();
   const [showContext, setShowContext] = useState(false);
+  const [quote, setQuote] = useState(false); // the message it answers, read live (not in this list)
   const name = m.outgoing ? t("Bạn") : (m.sender_name ?? t("Không rõ"));
   const done = m.handled;
   const snoozed = !done && !!m.snoozed_until && new Date(m.snoozed_until).getTime() > now;
@@ -103,7 +104,7 @@ function MessageRow({
         <div className="mb-1 flex flex-wrap items-start gap-x-3 gap-y-1.5">
           <div className="grid min-w-0 flex-1 basis-44 gap-0.5">
             <RowWho m={m} name={name} shown={shown} groupTitle={groupTitle} fresh={fresh} now={now} live={live} snoozed={snoozed} />
-            <RowWhen m={m} clock={clock} tasks={tasks} live={live} bare={bare} />
+            <RowWhen m={m} clock={clock} tasks={tasks} live={live} bare={bare} quote={quote} onQuote={() => setQuote((v) => !v)} />
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-1.5 text-xs leading-5">
             {extra}
@@ -113,6 +114,14 @@ function MessageRow({
         <RowMedia m={m} />
         {m.text && <MessageText m={m} dim={quiet || m.outgoing} clamp={clamp} />}
         {/* inside the row: a click on a context line (to read / select it) must not open the reply panel */}
+        {/* Tin gốc not in this list (Việc cần xử lý, PO/PM keep only some messages): read live, as Đối chiếu BE's "Tin gốc" */}
+        {m.reply_to_id && (
+          <Fold open={quote}>
+            <div onClick={(e) => e.stopPropagation()} className="mt-1.5 cursor-auto rounded-lg border border-rule bg-paper-2/40 p-2.5">
+              <Evidence chatId={m.chat_id} ids={[m.reply_to_id]} />
+            </div>
+          </Fold>
+        )}
         <Fold open={showContext}><div onClick={(e) => e.stopPropagation()}><ContextPanel m={m} reveal={showContext} /></div></Fold>
       </div>
     </li>
@@ -219,7 +228,9 @@ function SnoozedPill({ m }: { m: Message }) {
 
 /** Header line 2: when, the message it answers, then what has happened to it (sessions, Đối chiếu BE, sent, Q&A, draft,
  *  retest), most pressing first (your turn > AI working > links), each spelled out; AI Agent sessions one mark per state. */
-function RowWhen({ m, clock, tasks, live, bare }: { m: Message; clock?: boolean; tasks?: Task[]; live?: boolean; bare?: boolean }) {
+function RowWhen({ m, clock, tasks, live, bare, quote, onQuote }: {
+  m: Message; clock?: boolean; tasks?: Task[]; live?: boolean; bare?: boolean; quote: boolean; onQuote: () => void;
+}) {
   const t = useT();
   const hasDraft = useHasDraft(m);
   const retest = useRetest(m.text, useRole() === "qa" && !m.outgoing && !m.handled);
@@ -231,9 +242,10 @@ function RowWhen({ m, clock, tasks, live, bare }: { m: Message; clock?: boolean;
         </time>
         {m.edit_date && <span>{t("đã sửa")}</span>}
         {m.reply_to_id && !bare && (
-          <Hint side="bottom" text={t("Tới tin gốc trong danh sách")}>
-            <button type="button" aria-label={t("Tới tin gốc #{id}", { id: m.reply_to_id })} onClick={(e) => jumpTo(e.currentTarget, m.reply_to_id!)}
-              className="inline-flex items-center gap-1 rounded-sm hover:text-hl-2">
+          <Hint side="bottom" text={t("Tới tin gốc trong danh sách; không có trong danh sách thì hiện ngay dưới tin")}>
+            <button type="button" aria-label={t("Tới tin gốc #{id}", { id: m.reply_to_id })} aria-expanded={quote}
+              onClick={(e) => (quote || !revealMessage(e.currentTarget.closest("ol"), m.reply_to_id!)) && onQuote()}
+              className={cn("inline-flex items-center gap-1 rounded-sm hover:text-hl-2", quote && "text-hl-2")}>
               <CornerDownRight className="size-3" aria-hidden />{t("tin gốc")}
             </button>
           </Hint>
@@ -284,11 +296,6 @@ const DONE_BY: Record<Message["handled_by"], Key> = {
 
 /** Status / badge pill in the row header. */
 const PILL = "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs leading-5 font-medium";
-
-/** Like Telegram's reply header: scroll to the quoted message when it is in this list and flash it. */
-function jumpTo(from: Element, id: string) {
-  if (!revealMessage(from.closest("ol"), id)) toast({ text: t("Tin #{id} không có trong danh sách (chỉ lưu tin tag/reply bạn)", { id }) });
-}
 
 /** Center message `id` under `root` (a long one from its top) and flash it; false when it is not rendered there. */
 export function revealMessage(root: ParentNode | null | undefined, id: string) {
