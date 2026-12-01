@@ -451,7 +451,8 @@ async def main():
         await app.state.db.write(app.state.store.store_mentions, found)
         # Tab Lắng nghe: what B's first sender wrote, kept but hidden until a Lắng nghe tab lists them.
         po = fake.history[B][0].sender_id
-        await app.state.db.write(app.state.store.watch_store, [(TITLES[m.chat_id], m) for m in tags if m.sender_id == po])
+        theirs = [(TITLES[m.chat_id], m) for m in tags if m.sender_id == po]
+        await app.state.db.write(app.state.store.watch_store, theirs)
         # A read-only AI Agent session that never ran: its composer's "Cho sửa code" (inbox.spec).
         await app.state.db.write(app.state.store.add_task, "20260101-000000-e2e001", None, None, str(tmp),
                                  "Phiên plan e2e", title="Phiên plan e2e")  # fmt: skip
