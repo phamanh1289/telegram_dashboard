@@ -39,6 +39,7 @@ import type { View } from "@/features/telegram/hooks/use-chat-messages";
 import { ALL, askInQa, BRIEFING, groupsQuery, TODAY, goKey, msgKey, openQa, openReplyById, openTask, PINNED, QA, QaCodes, scrollToRow, TASKS, taskToast, typing, useLineNotice, useTaskList, WATCH } from "@/features/telegram/lib/inbox";
 import { toast } from "@/shared/lib/notifications";
 import { TicketSheetHost } from "@/features/telegram/components/message/rich-text";
+import { QuietDone } from "@/features/telegram/components/message/row-actions";
 import { useBriefs } from "@/features/telegram/lib/briefs";
 import { getPref, setPref, useRole, usesCode } from "@/shared/lib/prefs";
 import { cn } from "@/shared/lib/utils";
@@ -619,7 +620,8 @@ function Inbox({ status }: { status: Status }) {
                   <PendingInbox pinned={chatId === PINNED} range={range} search={search} onClearSearch={() => setSearch("")} replyTo={replyTo && msgKey(replyTo)} onReply={pickReply}
                     onBack={() => setMenuOpen(true)} itemsRef={listItems} jump={jump} tab={pendingTab} onTab={(v) => { if (v !== "pinned") setPendingTab(v); go(v === "pinned" ? PINNED : ALL); }} />
                 ) : chatId === WATCH ? (
-                  <WatchInbox range={range} search={search} onClearSearch={() => setSearch("")} replyTo={replyTo && msgKey(replyTo)} onReply={pickReply}
+                  // live: its rows are not Việc cần xử lý's queue, so Xong / a send goes back to the list (no next tag)
+                  <WatchInbox range={range} search={search} onClearSearch={() => setSearch("")} replyTo={replyTo && msgKey(replyTo)} onReply={(m) => pickReply(m, true)}
                     onBack={() => setMenuOpen(true)} itemsRef={listItems} jump={jump} />
                 ) : digest ? (
                   <DigestPage chatId={chatId} title={title} onBack={() => (chatsData.some((c) => c.chat_id === chatId) ? setDigest(false) : go(BRIEFING))} />
@@ -657,10 +659,12 @@ function Inbox({ status }: { status: Status }) {
             )}
             {replyTo && (
               <div key={`${replyTo.chat_id}:${replyTo.message_id}`} className="detail-in grid min-h-0 grid-cols-[minmax(0,1fr)]">
+                <QuietDone value={chatId === WATCH}>{/* Xong in the header: no reaction, as on the Lắng nghe rows */}
                 <Composer chatId={replyTo.chat_id} position={reply?.external ? undefined : reply?.at} youtrackConfigured={status.youtrack_configured ?? false} replyTo={replyTo}
               onClearReply={closeReply} onSent={() => { flashMessage(t("Đã gửi trả lời")); advance(); void qc.invalidateQueries({ queryKey: ["qa"] }); }} onDone={() => advance()} onStep={advance}
               onTaskCreated={(id) => { closeReply(); taskToast(id, () => void qc.invalidateQueries({ queryKey: ["tasks"] })); }} draft={draft}
               aiConfigured={status.ai_configured} groupTitle={chatsData.find((c) => c.chat_id === replyTo.chat_id)?.title} />
+                </QuietDone>
               </div>
             )}
           </div>

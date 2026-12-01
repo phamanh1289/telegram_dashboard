@@ -170,7 +170,7 @@ export const EventItem = memo(function EventItem({ ev, took, tools, latest = tru
           title={<>{ev.error ? t("Có lỗi") : t("Kết quả")}<Stamp at={ev.at} className="ml-auto text-2xs font-normal text-ink-3" /></>}>
           {/* an error is the app's own wording ("Đã dừng."): in the UI language when it has one */}
           {ev.text && <Markdown asks text={ev.error ? tMaybe(ev.text) : st ? st.body : ev.text} className={cn(AI_TEXT, "text-ink")} />}
-          {st && <StateCard s={st} waits={ev.waits} qa={latest && <SessionQa />} />}
+          {st && <StateCard s={ev.state ? { ...st, state: ev.state } : st} waits={ev.waits} qa={latest && <SessionQa />} />}
           {took !== undefined && <TurnTimeline took={took} tools={tools ?? 0} cost={ev.cost} />}
         </AiResultCard>
       </li>

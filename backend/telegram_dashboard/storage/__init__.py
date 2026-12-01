@@ -31,6 +31,7 @@ class Store(Messages, Outbox, Tasks, Data, FlowJobs, Docs, Watched):
         self.path = Path(path)
         self._local = threading.local()  # one connection per thread, reused (Db runs calls in a pool)
         self.loop_rev = 0  # bumped when the Báo lại list changes: the SSE status tells the page to read it again
+        self.watch_rev = 0  # bumped when Lắng nghe keeps new / changed messages (look-back of a new tab, live): same
         self._init()
 
     def _connect(self) -> sqlite3.Connection:

@@ -26,7 +26,7 @@ export const addWatchTab = (name: string, people: { user_id: string; name: strin
 export const removeWatchTab = (tab: WatchTab) => api<void>(`/watch/tabs?name=${encodeURIComponent(tab.name)}`, { method: "DELETE" });
 
 /** Tab Lắng nghe: what the people of its tabs wrote in the day range, newest first. One query feeds the
- *  page and the sidebar count. ponytail: polled (their messages add no change-feed row), push it when 30 s is slow. */
+ *  page and the sidebar count. Read again when the SSE status's `watch` revision moves (use-events); the poll is a fallback. */
 export function watchQuery(range: string) {
   return {
     queryKey: ["watch", range],

@@ -101,6 +101,7 @@ class AutoBe:
         self._bg: set[asyncio.Task] = set()
         self._held: set[str] = set()  # sessions told (once) that their answers wait for quota
         self._retry: asyncio.TimerHandle | None = None
+        self._lock = asyncio.Lock()  # on_tags one call at a time
 
     async def restore(self) -> None:
         """At start: the answers that were waiting when the app stopped go on as if they had just come."""
@@ -156,7 +157,14 @@ class AutoBe:
         self.s.hub.notify()
 
     async def on_tags(self, msgs: list[StoredMessage]) -> None:
-        """New tags (first seen, still pending): the ones from a sender with a rule."""
+        """New tags (first seen, still pending): the ones from a sender with a rule. One call at a time (live tags come
+        one call each, at once): an answer landing while another opens its Q&A thread's session finds that session
+        (open() returns once the thread's code is kept) and waits in its line, never opening a second one."""
+        # ponytail: one lock for every tag, a tag waits while another's session starts (seconds); per-thread if it lags
+        async with self._lock:
+            await self._on_tags(msgs)
+
+    async def _on_tags(self, msgs: list[StoredMessage]) -> None:
         rules = await self.s.db.read(self.s.store.auto_rules)
         for m in msgs:
             rule = rules.get(m.sender_id or "")
