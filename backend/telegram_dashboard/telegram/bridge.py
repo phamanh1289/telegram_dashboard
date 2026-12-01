@@ -61,8 +61,9 @@ class Transport(Protocol):
     # (title, kind, message, we_replied) for tags/replies to us since `cutoff`, read or not, in groups
     # not in `skip`; raises PartialBackfill when cut short
     async def fetch_mentions(
-        self, cutoff: datetime, *, skip: frozenset[str] = frozenset()
-    ) -> list[tuple[str, str, StoredMessage, bool]]: ...
+        self, cutoff: datetime, *, skip: frozenset[str] = frozenset(), senders: frozenset[str] = frozenset(),
+        watched: list[tuple[str, StoredMessage]] | None = None,
+    ) -> list[tuple[str, str, StoredMessage, bool]]: ...  # `senders`' messages (tab PO/PM) appended to `watched`
     async def latest_id(self, chat_id: str) -> int: ...
     # `limit` messages older than `before` (None: the newest), oldest first, in one request
     async def fetch_older(self, chat_id: str, before: int | None, limit: int) -> list[StoredMessage]: ...
@@ -117,6 +118,7 @@ class TelegramBridge:
         # None: just signed in, waiting for the pick (scan_from); the pick until the first full scan; then BACKFILL_DAYS
         self.scan_days: int | None = BACKFILL_DAYS
         self._scan_now = False  # scan_from asked for a scan: `_run` starts it on its next turn
+        self.watching: set[str] = set()  # sender ids of Settings › Lắng nghe PO/PM (rules `watch`): tab PO/PM keeps all
         if transport is not None:
             transport.attach(self)
 
@@ -257,12 +259,19 @@ class TelegramBridge:
             cutoff, started, skip = self._partial
         retry = None
         try:
+            # tab PO/PM: the same groups and look-back as the tags (Việc cần xử lý), in the same pass
+            self.watching = await self.db.read(self.store.watch_senders)
+            watched: list[tuple[str, StoredMessage]] = []
             try:
-                found = await self.ensure_connected().fetch_mentions(cutoff, skip=skip)
+                found = await self.ensure_connected().fetch_mentions(
+                    cutoff, skip=skip, senders=frozenset(self.watching), watched=watched
+                )
             except PartialBackfill as e:  # keep what it read; the retry looks back as far again
                 log.warning("mention backfill cut short after %d tags", len(e.found))
                 found, retry = e.found, e.wait + 5
                 self._partial = (cutoff, started, skip | e.done)
+            if watched:
+                await self.db.write(self.store.watch_store, watched)
             fresh = set(await self.db.write(self.store.store_mentions, found))
             if fresh and self.on_tags:
                 self._spawn(self.on_tags([m for _, _, m, _ in found if (m.chat_id, m.message_id) in fresh]))
@@ -274,6 +283,24 @@ class TelegramBridge:
         if self.state == "connected":
             self._set_state("connected", None if retry is None else "backfill_partial")
         return None if retry is None else time.monotonic() + retry
+
+    async def watch_changed(self, added: bool) -> None:
+        """Settings › Lắng nghe PO/PM changed: live messages follow the new list; someone added is looked up over the
+        full look-back of Việc cần xử lý (the next scan reads it all again). A scan cut short by a flood wait keeps
+        its own pass: forcing one now would only lengthen the wait."""
+        self.watching = await self.db.read(self.store.watch_senders)
+        if added and self.scan_days is not None and self._partial is None:
+            self._backfilled_at = datetime.fromtimestamp(0, UTC)
+            self._scan_now = True
+            self._wake.set()
+
+    async def on_watch(self, m: StoredMessage, title: str) -> None:
+        """A live message (new or edited) of someone in Lắng nghe PO/PM."""
+        try:
+            await self.db.write(self.store.watch_store, [(title, m)])
+        except Exception as e:
+            log.warning("PO/PM message not stored (chat %s, message %s): %s", m.chat_id, m.message_id,
+                        type(e).__name__)  # fmt: skip
 
     async def on_my_reply(self, m: StoredMessage) -> None:
         """Our own reply (from any device) to a kept tag: keep it and mark the tag handled."""
@@ -412,6 +439,7 @@ class TelegramBridge:
     async def on_deleted(self, chat_id: str | None, message_ids: list[int]) -> None:
         try:
             await self.db.write(self.store.apply_deletion, chat_id, [str(i) for i in message_ids])
+            await self.db.write(self.store.watch_deleted, chat_id, message_ids)
         except Exception as e:
             log.warning("deletion not stored: %s", type(e).__name__)
 

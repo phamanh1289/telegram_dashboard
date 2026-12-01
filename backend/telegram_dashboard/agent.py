@@ -293,7 +293,9 @@ class AgentRunner:
                 with contextlib.suppress(OSError):
                     if task_id in self._waited and preview.strip():  # never logged: what it was, to send again
                         quote = "\n".join(f"> {ln}" for ln in preview.strip().splitlines())
-                        self._append(task_id, {"kind": "note", "text": f"Lượt đang chờ chưa chạy:\n\n{quote}"})
+                        # mode: "Chạy tiếp" goes on as the turn that never ran (an edit turn waits in line again)
+                        self._append(task_id, {"kind": "note", "text": f"Lượt đang chờ chưa chạy:\n\n{quote}",
+                                               "mode": mode})  # fmt: skip
                     self._append(task_id, {"kind": "result", "error": True, "text": why})
             if isinstance(e, ApiError) and stopped:
                 raise ApiError(409, "task_cancelled") from None

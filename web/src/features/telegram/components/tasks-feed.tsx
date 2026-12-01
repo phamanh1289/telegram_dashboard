@@ -261,7 +261,7 @@ function PostAsk({ text, role }: { text: string; role: AskRole | null }) {
   );
 }
 
-/** A waiting session's Q&A threads (asks ending with its "#REF-…") in the group it asks, from the same 7-day list as
+/** A session's Q&A threads (asks ending with its "#REF-…") in the group it asks, from the same 7-day list as
  *  PostAsk: one code each, green once answered or marked Xong; a click opens that thread in the Q&A tab. */
 function SessionQa() {
   const t = useT();

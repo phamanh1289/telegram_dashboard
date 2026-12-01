@@ -1,6 +1,6 @@
 """SQLite store. Sync methods; callers run them off the event loop via `Db`.
 
-`Store` is assembled here from one class per domain (messages, outbox, tasks, data, flow jobs); schema and
+`Store` is assembled here from one class per domain (messages, outbox, tasks, data, flow jobs, PO/PM watch); schema and
 migrations live in `schema.py`."""
 
 import asyncio
@@ -19,13 +19,14 @@ from .outbox import Outbox
 from .schema import MIGRATIONS, SCHEMA
 from .tasks import Tasks
 from .threads import CHAIN_MAX
+from .watch import Watched
 
 __all__ = ["CHAIN_MAX", "MIGRATIONS", "Db", "Store", "_dt", "parse_cursor"]
 
 KEEP_CHANGES = 50_000  # change-log rows kept on startup; older cursors get a reset
 
 
-class Store(Messages, Outbox, Tasks, Data, FlowJobs, Docs):
+class Store(Messages, Outbox, Tasks, Data, FlowJobs, Docs, Watched):
     def __init__(self, path: Path):
         self.path = Path(path)
         self._local = threading.local()  # one connection per thread, reused (Db runs calls in a pool)
@@ -150,6 +151,8 @@ class Store(Messages, Outbox, Tasks, Data, FlowJobs, Docs):
                       (chat_id, message_id))  # fmt: skip
         if cur.rowcount:
             self._edited(c, chat_id, message_id)
+        if cur.rowcount and handled:  # a PO/PM tag lives on that page (offTodo): done there is read there
+            c.execute("UPDATE watched SET seen=1 WHERE chat_id=? AND message_id=?", (chat_id, message_id))
         return bool(cur.rowcount)
 
     @staticmethod

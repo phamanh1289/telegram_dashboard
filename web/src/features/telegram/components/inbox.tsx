@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, History, House as Home, Inbox as InboxIcon, LayoutDashboard, ListChecks, type LucideIcon, Menu, MessageCircleQuestion, MessageSquare, Pin, Rocket, RotateCw, Search, Send, Sparkles, Sun, UserSearch, X } from "lucide-react";
+import { ChevronRight, Ear, History, House as Home, Inbox as InboxIcon, LayoutDashboard, ListChecks, type LucideIcon, Menu, MessageCircleQuestion, MessageSquare, Pin, Rocket, RotateCw, Search, Send, Sparkles, Sun, UserSearch, X } from "lucide-react";
 import { AiBotIcon } from "@/shared/components/ai/chat";
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ChatList, useChats } from "@/features/telegram/components/chat-list";
@@ -21,6 +21,8 @@ import { InboxPalette } from "@/features/telegram/components/inbox-palette";
 import { MessageList } from "@/features/telegram/components/message-list";
 import { TasksPage } from "@/features/telegram/components/tasks-page";
 import { PendingInbox, type PendingTab } from "@/features/telegram/components/pending-inbox";
+import { WatchInbox } from "@/features/telegram/components/watch-inbox";
+import { useWatchUnread } from "@/features/telegram/lib/watch";
 import { Kbd } from "@/shared/components/ui/kbd";
 import { ShortcutsDialog } from "@/shared/components/shortcuts";
 import { Toaster, TopBar, useDashboardDown } from "@/app/_components/shell";
@@ -34,7 +36,7 @@ import { type StreamState, useSync } from "@/features/telegram/hooks/use-events"
 import { api, errorText, isOffline, type Message, type Status, statusQuery } from "@/shared/lib/api";
 import { WarnBar } from "@/shared/components/ui/warn-bar";
 import type { View } from "@/features/telegram/hooks/use-chat-messages";
-import { ALL, askInQa, BRIEFING, groupsQuery, TODAY, goKey, msgKey, openQa, openReplyById, openTask, PINNED, QA, QaCodes, scrollToRow, TASKS, taskToast, typing, useLineNotice, useTaskList } from "@/features/telegram/lib/inbox";
+import { ALL, askInQa, BRIEFING, groupsQuery, TODAY, goKey, msgKey, openQa, openReplyById, openTask, PINNED, QA, QaCodes, scrollToRow, TASKS, taskToast, typing, useLineNotice, useTaskList, WATCH } from "@/features/telegram/lib/inbox";
 import { toast } from "@/shared/lib/notifications";
 import { TicketSheetHost } from "@/features/telegram/components/message/rich-text";
 import { useBriefs } from "@/features/telegram/lib/briefs";
@@ -384,10 +386,12 @@ function Inbox({ status }: { status: Status }) {
     [ALL]: t("Mọi tin tag bạn chưa xử lý, gom từ các nhóm, cũ nhất lên trước."),
     [QA]: t("Đăng câu hỏi vào nhóm bất kỳ (kèm mã #QA…) và xem lại từng câu với cả chuỗi trả lời. Số: trả lời mới cộng câu của bạn chưa ai trả lời quá ngưỡng nhắc."),
     [PINNED]: t("Tin bạn ghim để giữ lại, kể cả khi đã xử lý."),
+    [WATCH]: t("Mọi tin PO / PM gửi trong nhóm, kể cả không tag bạn, để đọc lại và theo dõi tin họ sửa. Chọn người ở Cài đặt › Telegram."),
     [BRIEFING]: t("AI tóm tắt nhanh các nhóm: có gì mới, việc gì cần bạn."),
     [TASKS]: t("Phiên AI: Giao AI Agent từ tin tag, Đối chiếu BE và các hội thoại Trợ lý Briefing."),
   };
-  const countSr: Record<string, string> = { [TASKS]: t("đang chạy"), [BRIEFING]: t("nhóm có tin mới"), [QA]: t("trả lời mới hoặc câu cần nhắc") };
+  const countSr: Record<string, string> = { [TASKS]: t("đang chạy"), [BRIEFING]: t("nhóm có tin mới"), [QA]: t("trả lời mới hoặc câu cần nhắc"), [WATCH]: t("tin chưa đọc") };
+  const watchUnread = useWatchUnread(range, qa.codes);
   const aiOn = status.ai_configured;
   const [qaGroup, setQaGroup] = useState<string | null>(null); // Q&A: the group picked (null: none yet)
   const qaLast = useQaRecent()[0];
@@ -401,6 +405,7 @@ function Inbox({ status }: { status: Status }) {
     { label: t("Việc"), items: [
       [TODAY, t("Hôm nay"), 0, Sun],
       [ALL, t("Việc cần xử lý"), pendingTotal, InboxIcon],
+      [WATCH, "PO/PM", watchUnread, Ear],
       [QA, "Q&A", qa.total + qa.lateTotal, MessageCircleQuestion],
       [PINNED, t("Tag đã ghim"), 0, Pin],
     ] },
@@ -437,7 +442,7 @@ function Inbox({ status }: { status: Status }) {
   const filtering = !!(days.from || days.to);
   // Search and the day range filter tag lists; Briefing, Digest and AI Agent have their own (or none).
   const listPage = !!chatId && chatId !== TASKS && chatId !== BRIEFING && chatId !== QA && chatId !== TODAY && !digest;
-  const inGroup = listPage && chatId !== ALL && chatId !== PINNED;
+  const inGroup = listPage && chatId !== ALL && chatId !== PINNED && chatId !== WATCH;
   const title = views.find(([id]) => id === chatId)?.[1] ?? (chatId === BRIEFING ? "Briefing" : chatId === QA ? "Q&A" : undefined) ?? chatsData.find((c) => c.chat_id === chatId)?.title ?? ((digest && named) || "Telegram");
   // A group already in Briefing: its Tóm tắt is Briefing for that group (one place keeps the running summary);
   // otherwise the group's Digest, where AI is allowed to read it.
@@ -613,6 +618,9 @@ function Inbox({ status }: { status: Status }) {
                 ) : chatId === ALL || chatId === PINNED ? (
                   <PendingInbox pinned={chatId === PINNED} range={range} search={search} onClearSearch={() => setSearch("")} replyTo={replyTo && msgKey(replyTo)} onReply={pickReply}
                     onBack={() => setMenuOpen(true)} itemsRef={listItems} jump={jump} tab={pendingTab} onTab={(v) => { if (v !== "pinned") setPendingTab(v); go(v === "pinned" ? PINNED : ALL); }} />
+                ) : chatId === WATCH ? (
+                  <WatchInbox range={range} search={search} onClearSearch={() => setSearch("")} replyTo={replyTo && msgKey(replyTo)} onReply={pickReply}
+                    onBack={() => setMenuOpen(true)} itemsRef={listItems} jump={jump} />
                 ) : digest ? (
                   <DigestPage chatId={chatId} title={title} onBack={() => (chatsData.some((c) => c.chat_id === chatId) ? setDigest(false) : go(BRIEFING))} />
                 ) : (

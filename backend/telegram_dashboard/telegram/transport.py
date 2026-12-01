@@ -162,6 +162,9 @@ class TelethonTransport:
                 # Editing an old reply only updates it: it never re-closes a tag the user reopened.
                 await (b.on_message(m) if edit else b.on_my_reply(m))
             return
+        if msg.sender_id is not None and str(msg.sender_id) in b.watching:  # tab PO/PM: all of it, tag or not
+            chat = await event.get_chat()
+            await b.on_watch(await self._convert(msg), getattr(chat, "title", None) or chat_id)
         if tags_me(msg, b.me):
             chat = await event.get_chat()
             title = getattr(chat, "title", None) or chat_id
@@ -292,8 +295,11 @@ class TelethonTransport:
         return out
 
     async def fetch_mentions(
-        self, cutoff: datetime, *, skip: frozenset[str] = frozenset()
+        self, cutoff: datetime, *, skip: frozenset[str] = frozenset(), senders: frozenset[str] = frozenset(),
+        watched: list[tuple[str, StoredMessage]] | None = None,
     ) -> list[tuple[str, str, StoredMessage, bool]]:
+        """Tags/replies to us since `cutoff`; `senders`' messages (tab PO/PM) go to `watched`, which keeps what was
+        read when a flood wait cuts the scan short."""
         from telethon import errors
 
         out, done = [], set()
@@ -301,11 +307,26 @@ class TelethonTransport:
             async for d in self.client.iter_dialogs():
                 if not d.is_group or str(d.id) in skip or (d.date and d.date < cutoff):
                     continue  # dialogs come newest-activity first, but pinned ones break the order
+                if senders and watched is not None:
+                    watched += await self._dialog_from(d, cutoff, senders)
                 out += await self._dialog_mentions(d, cutoff)
                 done.add(str(d.id))
         except errors.FloodWaitError as e:  # keep what we have; the retry skips the dialogs already read
             log.warning("mention backfill cut short by a %ss flood wait", e.seconds)
             raise PartialBackfill(out, e.seconds, done) from e
+        return out
+
+    async def _dialog_from(self, d, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]:
+        """What `senders` wrote in this group since `cutoff` (one search each)."""
+        out = []
+        for uid in senders:
+            try:
+                async for m in self.client.iter_messages(d.id, from_user=int(uid)):
+                    if m.date < cutoff:
+                        break  # newest first
+                    out.append((d.name or str(d.id), await self._convert(m)))
+            except ValueError:  # not in the session's entity cache yet: their live messages still arrive
+                log.debug("PO/PM sender %s not resolved in %s", uid, d.id)
         return out
 
     async def _dialog_mentions(self, d, cutoff: datetime) -> list[tuple[str, str, StoredMessage, bool]]:

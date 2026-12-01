@@ -1568,6 +1568,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Watch
+         * @description Tab PO/PM: messages of the people Settings › Lắng nghe PO/PM lists, newest first.
+         */
+        get: operations["watch_api_watch_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/watch/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Watch Seen */
+        put: operations["watch_seen_api_watch_seen_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/snoozed": {
         parameters: {
             query?: never;
@@ -4873,7 +4910,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "keyword" | "sender" | "priority" | "relay" | "agent" | "tag_be" | "tag_po" | "tag_qc";
+            kind: "keyword" | "sender" | "priority" | "relay" | "agent" | "tag_be" | "tag_po" | "tag_qc" | "watch";
             /** Value */
             value: string;
             /** Label */
@@ -4903,7 +4940,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "keyword" | "sender" | "priority" | "relay" | "agent" | "tag_be" | "tag_po" | "tag_qc";
+            kind: "keyword" | "sender" | "priority" | "relay" | "agent" | "tag_be" | "tag_po" | "tag_qc" | "watch";
             /** Value */
             value: string;
             /**
@@ -5259,6 +5296,23 @@ export interface components {
              * Format: date-time
              */
             date: string;
+        };
+        /** WatchItem */
+        WatchItem: {
+            /** Chat Title */
+            chat_title: string;
+            message: components["schemas"]["MessageDTO"];
+            /** Seen */
+            seen: boolean;
+            /** Edited */
+            edited: boolean;
+        };
+        /** WatchSeenRequest */
+        WatchSeenRequest: {
+            /** Items */
+            items: components["schemas"]["MessageRef"][];
+            /** Seen */
+            seen: boolean;
         };
         /** WeekNumbers */
         WeekNumbers: {
@@ -8208,6 +8262,69 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PendingItem"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watch_api_watch_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watch_seen_api_watch_seen_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchSeenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

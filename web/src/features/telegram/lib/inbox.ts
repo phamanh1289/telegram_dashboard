@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api, errorText, statusQuery, type GroupInfo, type HandledAllResponse, type Message, type PendingItem, type RuleAdded, type Task } from "@/shared/lib/api";
+import { api, errorText, statusQuery, type GroupInfo, type HandledAllResponse, type Message, type PendingItem, type Rule, type RuleAdded, type Task } from "@/shared/lib/api";
 import { type Key, t } from "@/shared/lib/i18n";
 import { aboutMe, getPref, put, readAgentProject, readOverdueHours } from "@/shared/lib/prefs";
 import { smooth } from "@/shared/lib/utils";
@@ -50,6 +50,8 @@ export const TASKS = "__tasks__";
 export const BRIEFING = "__briefing__";
 /** Pseudo chat id for the cross-group Q&A page. */
 export const QA = "__qa__";
+/** Pseudo chat id for the PO/PM page (everything the people of Settings › Lắng nghe PO/PM write). */
+export const WATCH = "__watch__";
 
 export function waitLabel(date: string, now: number, priority = false) {
   const mins = Math.max(0, Math.round((now - new Date(date).getTime()) / 60_000));
@@ -379,6 +381,15 @@ export const qaAskKey = (m: { chat_id: string; message_id: string }) => `ask:${m
 /** A tag the Q&A page shows (it names a #QA code, or sits in a thread of `codes`): tag lists and their counts leave it
  *  to Q&A, so it is not listed twice. */
 export const inQaPage = (codes: ReadonlyMap<string, string>, m: Message) => codes.has(msgKey(m)) || HAS_QA_CODE.test(m.text ?? "");
+export const rulesQuery = { queryKey: ["rules"], queryFn: ({ signal }: { signal: AbortSignal }) => api<Rule[]>("/rules", { signal }) };
+const NO_ONE: ReadonlySet<string> = new Set();
+/** Sender ids of Cài đặt › Lắng nghe PO/PM: their tags live on the PO/PM page (`offTodo`). */
+const watchSenders = (rs: Rule[]): ReadonlySet<string> => new Set(rs.filter((r) => r.kind === "watch").map((r) => r.value)); // stable: select memoises
+export const useWatchSenders = (): ReadonlySet<string> => useQuery({ ...rulesQuery, select: watchSenders }).data ?? NO_ONE;
+/** A tag another page shows (Q&A, or PO/PM for a sender in `po`): tag lists and their counts leave it there, so it is
+ *  not listed twice. */
+export const offTodo = (codes: ReadonlyMap<string, string>, po: ReadonlySet<string>, m: Message) =>
+  inQaPage(codes, m) || (!!m.sender_id && !m.outgoing && po.has(m.sender_id));
 const HAS_QA_CODE = new RegExp(QA_CODE.source, "i"); // QA_CODE without "g": .test keeps no lastIndex between calls
 /** Open the Q&A page on one thread: its group and "#QA…" code (the inbox shell listens). */
 export const openQa = (chatId: string, code: string) => dispatchEvent(new CustomEvent<{ chatId: string; code: string }>("open-qa", { detail: { chatId, code } }));

@@ -176,7 +176,7 @@ async def test_backfill_mentions_stores_only_tagged(env):
         ("Team A", "supergroup", msg(A, 5, "@me hi", sender="7"), False),
         ("Team A", "supergroup", msg(A, 6, "@me done?", sender="7"), True),
     ]
-    env.fake.fetch_mentions = lambda cutoff, skip: _async(tagged)
+    env.fake.fetch_mentions = lambda cutoff, skip, **_: _async(tagged)
     await env.bridge.backfill_mentions()
     assert env.store.is_tracking(A)
     assert env.store.get_message(A, 5).text == "@me hi"
@@ -191,7 +191,7 @@ async def test_backfill_says_it_is_gathering_until_it_ends(env):
     env.bridge._set_state("connected")
     seen = []
 
-    async def fetch(cutoff, skip):
+    async def fetch(cutoff, skip, **_):
         seen.append(env.bridge.detail)
         return []
 
@@ -199,7 +199,7 @@ async def test_backfill_says_it_is_gathering_until_it_ends(env):
     await env.bridge.backfill_mentions()
     assert seen == ["backfilling"] and (env.bridge.state, env.bridge.detail) == ("connected", None)
 
-    async def cut(cutoff, skip):
+    async def cut(cutoff, skip, **_):
         raise PartialBackfill([], wait=10)
 
     env.fake.fetch_mentions = cut
@@ -213,7 +213,7 @@ async def test_fresh_sign_in_waits_for_the_picked_look_back(env):
 
     cutoffs = []
 
-    async def fetch(cutoff, *, skip=frozenset()):
+    async def fetch(cutoff, *, skip=frozenset(), **_):
         cutoffs.append(cutoff)
         return []
 
@@ -240,7 +240,7 @@ async def test_picked_look_back_is_only_for_the_first_scan(env):
 
     cutoffs = []
 
-    async def fetch(cutoff, *, skip=frozenset()):
+    async def fetch(cutoff, *, skip=frozenset(), **_):
         cutoffs.append(cutoff)
         return []
 

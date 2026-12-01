@@ -9,7 +9,7 @@ import { Button } from "@/shared/components/ui/button";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { api, type ChatsResponse } from "@/shared/lib/api";
 import { useT } from "@/shared/lib/i18n";
-import { inQaPage, pendingQuery, QaCodes, useScan } from "@/features/telegram/lib/inbox";
+import { offTodo, pendingQuery, QaCodes, useScan, useWatchSenders } from "@/features/telegram/lib/inbox";
 import { cn } from "@/shared/lib/utils";
 
 import { Avatar } from "@/shared/components/avatar";
@@ -36,7 +36,7 @@ function RailBadge({ n }: { n: number }) {
 }
 
 /** Groups with tags for the active day range (shared by the rail and the tab counts). */
-/** Tracked groups; `pending_count` leaves out the open tags the Q&A page shows (`inQaPage`), as the tag lists do, and
+/** Tracked groups; `pending_count` leaves out the open tags Q&A or PO/PM shows (`offTodo`), as the tag lists do, and
  *  `qaHidden` lists them by group ("Xong tất cả" skips them). `codes`: the Q&A threads read (default: QaCodes; the
  *  inbox shell, above its provider, passes its own). */
 export function useChats(range: string, codes?: ReadonlyMap<string, string>) {
@@ -48,14 +48,14 @@ export function useChats(range: string, codes?: ReadonlyMap<string, string>) {
       api<ChatsResponse>(`/chats${range ? `?${range}` : ""}`, { signal }),
   });
   const pending = useQuery({ ...pendingQuery(range), refetchInterval: 60_000 }).data;
-  const qa = codes ?? ctx;
+  const qa = codes ?? ctx, po = useWatchSenders();
   const [data, qaHidden] = useMemo(() => {
     const off = new Map<string, string[]>();
-    for (const { message: m } of pending ?? []) if (inQaPage(qa, m)) off.set(m.chat_id, [...(off.get(m.chat_id) ?? []), m.message_id]);
+    for (const { message: m } of pending ?? []) if (offTodo(qa, po, m)) off.set(m.chat_id, [...(off.get(m.chat_id) ?? []), m.message_id]);
     return [q.data && off.size
       ? { ...q.data, items: q.data.items.map((c) => ({ ...c, pending_count: Math.max(0, c.pending_count - (off.get(c.chat_id)?.length ?? 0)) })) }
       : q.data, off] as const;
-  }, [q.data, pending, qa]);
+  }, [q.data, pending, qa, po]);
   return { ...q, data, qaHidden };
 }
 

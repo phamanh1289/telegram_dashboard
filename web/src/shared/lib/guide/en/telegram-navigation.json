@@ -4,7 +4,7 @@
     "tab": "telegram",
     "area": "Sidebar › To do",
     "title": "To do (one inbox for every group)",
-    "what": "Collects every tag you have not handled from all groups as cards, split into 3 tabs at the top: Waiting / In progress / Pinned. Waiting (with a count) holds tags with no AI session yet, split into Pinned / Overdue / Waiting, the longest-waiting on top. In progress (with a count) gathers tags that have at least one AI Agent, Check vs BE or AI assistant session, split into AI done, your turn (read the result, then reply) / AI working / Session stopped without a result; pinned tags stay in Waiting. The first line sums up how many are waiting and how many are overdue; filter by group with the buttons right below. Each card has the same buttons as a message row: Done, Snooze, Context, Check vs BE, the paperclip, # and the ⋯ menu (Pin to top, Open in Telegram…); click the card to reply. The number on the item is the total unhandled; the browser tab title shows it too. The ↻ button at the end of the top bar reads the tags and their AI sessions again; while it reads, the robot gathers messages from Telegram and writes them up as a to-do list. With no tags left it shows \"All done!\". Right after you sign in, the “Scan tags from how far back?” popup asks how far back to look (1 / 3 / 7 / 14 / 30 days); press Start scan: the tag lists' date filter switches to that window too. Each time the app reopens or reconnects it scans tags / replies in every group again (up to 14 days): meanwhile an empty list shows \"Gathering tags\" rather than \"all done\"; if Telegram asks it to wait, it picks up the rest by itself.",
+    "what": "Collects every tag you have not handled from all groups as cards, split into 3 tabs at the top: Waiting / In progress / Pinned. Waiting (with a count) holds tags with no AI session yet, split into Pinned / Overdue / Waiting, the longest-waiting on top. In progress (with a count) gathers tags that have at least one AI Agent, Check vs BE or AI assistant session, split into AI done, your turn (read the result, then reply) / AI working / Session stopped without a result; pinned tags stay in Waiting. The first line sums up how many are waiting and how many are overdue; filter by group with the buttons right below. Each card has the same buttons as a message row: Done, Snooze, Context, Check vs BE, the paperclip, # and the ⋯ menu (Pin to top, Open in Telegram…); click the card to reply. The number on the item is the total unhandled; the browser tab title shows it too. The ↻ button at the end of the top bar reads the tags and their AI sessions again; while it reads, the robot gathers messages from Telegram and writes them up as a to-do list. With no tags left it shows \"All done!\". Right after you sign in, the “Scan tags from how far back?” popup asks how far back to look (1 / 3 / 7 / 14 / 30 days); press Start scan: the tag lists' date filter switches to that window too. Each time the app reopens or reconnects it scans tags / replies in every group again (up to 14 days): meanwhile an empty list shows \"Gathering tags\" rather than \"all done\"; if Telegram asks it to wait, it picks up the rest by itself. Tags from the people in Settings › Listen to PO/PM live on the PO/PM tab, not again here (like tags that belong to Q&A).",
     "how": [
       {
         "t": "Click \"To do\" in the sidebar; click it again to scroll back to the top",
@@ -16,6 +16,28 @@
       }
     ],
     "keys": "to do to do inbox tags unhandled pending todo all groups overdue waiting"
+  },
+  {
+    "id": "view-watch",
+    "tab": "telegram",
+    "area": "Sidebar › PO/PM",
+    "title": "PO/PM (everything PO / PM write)",
+    "what": "Collects everything the people you pick in Settings › Telegram › Listen to PO/PM write in the groups, including messages that don't tag you, to read back and follow changes. Two tabs at the top: Unread (with a count) and Read. PO / PM messages that tag you are not in To do: they sit under “Tagging you” at the top of Unread, with a tag's buttons (Done, Snooze, AI…); Done moves them to Read. On this tab Done leaves no reaction on Telegram by default; to add one, Shift+click or ⋯ › “Done, with a reaction” (other pages keep Done with a reaction). Messages already in a Q&A thread (with a #QA… code) show only in Q&A, not again here. Unread is split into Edited / deleted (messages they edited or deleted after you read them come back so you can read what changed) and New (oldest first). Filter by person or by group at the top; the search box and the date filter in the top bar are shared with To do. Each row has a ✓ “Mark read” button (on the Read tab, ↺ moves it back to Unread); “Read all” marks every message shown. Click a row to reply in the group. Adding someone makes the app fetch their older messages over the same days as the tag scan (14 days, or the days picked at sign-in); after that new messages arrive at once. The number on the sidebar item is the unread count.",
+    "how": [
+      {
+        "t": "Open Settings › Telegram, in the “Listen to PO/PM” card type a name and pick the person",
+        "at": "Lắng nghe PO/PM"
+      },
+      {
+        "t": "Click \"PO/PM\" in the sidebar",
+        "at": "PO/PM"
+      },
+      {
+        "t": "Once read, click ✓ on the row, or “Read all”",
+        "at": "Đọc hết"
+      }
+    ],
+    "keys": "po pm listen follow product owner project manager unread watch"
   },
   {
     "id": "today-strip",

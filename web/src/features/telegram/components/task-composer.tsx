@@ -80,8 +80,9 @@ function AttachChip({ r, q, other, onRemove }: { r: Ref; q: UseQueryResult<Messa
 
 /** The follow-up composer of a headless session (queue, attachments, send / stop). */
 /** `cut`: the last turn ended in an error (stopped, server restarted): a one-click "go on". `redo`: that turn's ask, for
- *  Trợ lý AI, whose turns do not resume: going on asks it again (a bare "go on" would reach the AI with no question). */
-export const TaskComposer = memo(function TaskComposer({ t: task, cut, redo }: { t: Task; cut?: boolean; redo?: string }) {
+ *  Trợ lý AI, whose turns do not resume: going on asks it again (a bare "go on" would reach the AI with no question).
+ *  `cutEdit`: that turn could edit files: going on edits too (and waits in line again), whatever the box shows after a reload. */
+export const TaskComposer = memo(function TaskComposer({ t: task, cut, cutEdit, redo }: { t: Task; cut?: boolean; cutEdit?: boolean; redo?: string }) {
   const t = useT();
   const { id } = task;
   const running = !!task.running;
@@ -213,7 +214,11 @@ export const TaskComposer = memo(function TaskComposer({ t: task, cut, redo }: {
         </ul>
       ) : cut && !queue.length && !send.isPending && (!assist || !!again) && (
         <Button size="xs" variant="outline" className="justify-self-start animate-in fade-in-0 duration-(--dur-short)"
-          onClick={() => send.mutate({ line: assist ? again : "Tiếp tục từ chỗ đã dừng.", refs: [] })}>
+          onClick={() => {
+            const e = plan && (edit || !!cutEdit); // a plan session's edit turn: the tick is page state, gone after a reload
+            if (e) setEdit(true);
+            send.mutate({ line: assist ? again : "Tiếp tục từ chỗ đã dừng.", refs: [], edit: e, mcp: e ? mcpOn && task.provider !== "antigravity" : mcp });
+          }}>
           <RotateCw /> {t("Chạy tiếp")}
         </Button>
       )}

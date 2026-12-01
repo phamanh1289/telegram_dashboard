@@ -96,7 +96,7 @@ class FakeTransport:
         dest.write_bytes(got[1])
         return got[0]
 
-    async def fetch_mentions(self, cutoff, *, skip=frozenset()):
+    async def fetch_mentions(self, cutoff, *, skip=frozenset(), senders=frozenset(), watched=None):
         return []
 
     async def latest_id(self, chat_id):

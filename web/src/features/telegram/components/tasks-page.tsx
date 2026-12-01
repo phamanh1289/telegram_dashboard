@@ -122,7 +122,7 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
 
   return (
     <Feed follow={(items?.length ?? 0) + (running ? 0.5 : 0)}
-      cover={prep && <AiFetching kind={t.kind === "deep" ? "deep" : "agent"} project={t.project.split("/").pop()} cover />} footer={<TaskComposer t={t} cut={cut} redo={cut && t.kind === "assist" ? items?.findLast((e) => e.kind === "user")?.text : undefined} />}>
+      cover={prep && <AiFetching kind={t.kind === "deep" ? "deep" : "agent"} project={t.project.split("/").pop()} cover />} footer={<TaskComposer t={t} cut={cut} cutEdit={cut && items?.findLast((e) => e.mode)?.mode === "edit"} redo={cut && t.kind === "assist" ? items?.findLast((e) => e.kind === "user")?.text : undefined} />}>
       {head}
       {turns.length > 0 && (
         <p className="-mt-2 flex gap-3 font-mono text-2xs text-ink-3 tabular-nums">

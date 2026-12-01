@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, CheckCheck, ExternalLink, Globe, Hash, MessageCircleQuestion, MessageSquarePlus, MessagesSquare, MoreHorizontal, Pin, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { createContext, use, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { CommentDialog } from "@/features/telegram/components/composer-dialogs";
 import { DeepPick } from "@/features/telegram/components/deep-think";
@@ -21,6 +21,10 @@ import { AttachPick } from "@/features/telegram/components/message/attach";
 import { MessageWaitMenu } from "@/features/telegram/components/briefing/waits";
 import { useLinger } from "@/shared/hooks/use-linger";
 
+/** Xong leaves no reaction on Telegram by default (Shift+click / the ⋯ menu adds one): only the PO/PM page provides it,
+ *  where most tags need none. Every other list keeps Xong with a reaction. */
+export const QuietDone = createContext(false);
+
 /** Thin rule between action groups in the hover strip. */
 const Sep = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-rule-2" />;
 
@@ -31,6 +35,7 @@ const Sep = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-rule-2"
 export function RowActions({ m, tag, liveSnooze, liveWait, showContext, onToggleContext }: { m: Message; tag: boolean; liveSnooze: boolean; liveWait: boolean; showContext: boolean; onToggleContext: () => void }) {
   const t = useT();
   const { done, pinned, mark, togglePin } = useTagMark(m);
+  const quiet = use(QuietDone);
   const [comment, setComment] = useState(false);
   const commenting = useLinger(comment); // mounted while open, and until it has closed
   const yt = useQuery({ ...statusQuery, staleTime: Infinity }).data?.youtrack_configured; // the shell keeps it fresh
@@ -42,10 +47,11 @@ export function RowActions({ m, tag, liveSnooze, liveWait, showContext, onToggle
       {/* The edge button stays out; the rest sit in .row-more, which folds to nothing until the strip opens (globals.css). */}
       {tag ? (
           <Hint side="bottom" title={done ? t("Mở lại (x)") : t("Xong (x)")}
-            text={done ? t("Đánh dấu chưa xử lý.") : t("Không cần trả lời / đã xử lý nơi khác; thả reaction trên Telegram. Không thả reaction: Shift+bấm (Shift+x) hoặc menu ⋯.")}>
+            text={done ? t("Đánh dấu chưa xử lý.") : quiet ? t("Không cần trả lời / đã xử lý nơi khác; không thả reaction trên Telegram. Muốn thả reaction: Shift+bấm hoặc menu ⋯.")
+              : t("Không cần trả lời / đã xử lý nơi khác; thả reaction trên Telegram. Không thả reaction: Shift+bấm (Shift+x) hoặc menu ⋯.")}>
             <Button type="button" size="xs" variant="ghost" aria-busy={mark.isPending} disabled={mark.isPending} aria-label={done ? t("Mở lại") : t("Xong")}
               className={cn("font-medium", !done && "text-ok hover:bg-ok-wash hover:text-ok")}
-              onClick={(e) => mark.mutate({ handled: !done, react: !e.shiftKey })}>
+              onClick={(e) => mark.mutate({ handled: !done, react: quiet === e.shiftKey })}>
               {done ? <RotateCcw /> : <CheckCheck />}<span className="row-label">{done ? t("Mở lại") : t("Xong")}</span>
             </Button>
           </Hint>
@@ -89,7 +95,9 @@ export function RowActions({ m, tag, liveSnooze, liveWait, showContext, onToggle
             <Menu.Popup onClick={(e) => e.stopPropagation()} className={cn(MENU_POPUP, "w-72 text-sm")}>
               {/* Three groups by intent: this tag (state) | answer it | Telegram. A rule only between groups that show. */}
               {tag && !done && (
-                <MoreItem icon={<Check />} keys="⇧X" disabled={mark.isPending} onClick={() => mark.mutate({ handled: true, react: false })}>{t("Xong, không thả reaction")}</MoreItem>
+                <MoreItem icon={<Check />} keys={quiet ? undefined : "⇧X"} disabled={mark.isPending} onClick={() => mark.mutate({ handled: true, react: quiet })}>
+                  {quiet ? t("Xong, thả reaction") : t("Xong, không thả reaction")}
+                </MoreItem>
               )}
               {tag && (
                 <MoreItem icon={<Pin className={cn(pinned && "fill-current")} />} keys="P" disabled={togglePin.isPending} onClick={() => togglePin.mutate()}>

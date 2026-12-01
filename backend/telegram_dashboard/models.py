@@ -384,7 +384,7 @@ class WeekStats(BaseModel):
 # priority: a sender whose tags sort first; relay: a sender's answers to an AI Agent session's asks go on in that
 # session; agent: a sender's new tags open an AI Agent session (plan) on the rule's project. tag_be / tag_po / tag_qc:
 # who an AI Agent session's ask to BE / PO / QC tags (ai.role_tags). Only keyword and sender clear tags.
-RuleKind = Literal["keyword", "sender", "priority", "relay", "agent", "tag_be", "tag_po", "tag_qc"]
+RuleKind = Literal["keyword", "sender", "priority", "relay", "agent", "tag_be", "tag_po", "tag_qc", "watch"]
 
 
 class RuleDTO(BaseModel):
@@ -405,6 +405,18 @@ class RuleRequest(AboutMe):  # agent: who the user is, for the sessions it opens
 class MessageRef(BaseModel):
     chat_id: str
     message_id: str
+
+
+class WatchItem(BaseModel):  # tab PO/PM: a message of someone Settings › Lắng nghe PO/PM lists
+    chat_title: str
+    message: MessageDTO  # deleted: they deleted it after it was kept
+    seen: bool
+    edited: bool  # edited after it was first kept (unread again)
+
+
+class WatchSeenRequest(BaseModel):
+    items: list[MessageRef] = Field(max_length=500)
+    seen: bool
 
 
 class RuleAdded(BaseModel):
