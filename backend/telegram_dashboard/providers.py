@@ -49,14 +49,12 @@ CLAUDE_MODELS = [
     ("opus", "Opus", "Suy luận sâu, chậm hơn"),
     ("fable", "Fable", "Mạnh nhất, tốn hạn mức nhất"),
 ]
-# ponytail: `agy models` (a network call) as of 1.4.12; read it at run time if the list churns.
+# ponytail: `agy models` (a network call) as of 1.5.20; read it at run time if the list churns.
 AGY_MODELS = [
-    ("gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)", "Nhanh nhất"),
-    ("gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)", "Cân bằng"),
-    ("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)", "Suy luận sâu hơn"),
-    ("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", "Qua hạn mức Antigravity"),
-    ("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "Mạnh nhất, chậm nhất"),
-    ("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "Model mở"),
+    ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)", "Nhanh nhất"),
+    ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)", "Cân bằng"),
+    ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)", "Suy luận sâu hơn"),
+    ("gemini-4-hydrogen-xhigh", "Gemini 4 Hydrogen (XHigh)", "Mạnh nhất, chậm nhất"),
 ]
 TIERS = {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3}
 # A Zeplin link (zpl.io short link too) in a session: the user's own zeplin MCP server (Claude / Codex config, or
@@ -86,6 +84,8 @@ def prefs(settings) -> dict:
         by[p] = {k: got[k] if isinstance(got.get(k), str) else base[k] for k in PICKS}
     for k in (k for k in PICKS if k.endswith("model")):  # full ids (claude-haiku-5-5) -> the alias the CLI knows
         by["claude"][k] = re.sub(r"^claude-(haiku|sonnet|opus|fable)\b.*", r"\1", by["claude"][k])
+        if by["antigravity"][k] not in {m for m, _, _ in AGY_MODELS}:  # a model `agy` dropped -> its default
+            by["antigravity"][k] = ""
     at = saved.get("fallback_at")
     # Gemini CLI's Google login is gone: its pick moves to Antigravity
     old = "antigravity" if saved.get("provider") == "gemini" else saved.get("provider")

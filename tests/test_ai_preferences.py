@@ -24,7 +24,7 @@ def test_ai_prefs_keep_each_clis_picks(client, settings):
     body = {"use": use, "fallback": False, "fallback_at": 90, "by": {
         "claude": {**none, "model": "opus", "effort": "high", "task_effort": "max", "brief_model": "sonnet"},
         "codex": {**none, "model": "gpt-6.1-sol", "effort": "low"},
-        "antigravity": {**none, "model": "gemini-3.8-flash-low", "effort": "high"}}}
+        "antigravity": {**none, "model": "gemini-4-hydrogen-low", "effort": "high"}}}
     assert client.put("/api/ai/prefs", json=body, headers=H).json() == body
     assert client.get("/api/ai/prefs", headers=H).json() == body
     assert flags() == ["--model", "opus", "--effort", "high"]
@@ -33,7 +33,7 @@ def test_ai_prefs_keep_each_clis_picks(client, settings):
     assert run_choice(settings, guide=True)[:2] == ("opus", "high")  # the bot: "" = the drafts' picks
     # Switching CLI keeps every CLI's picks; Antigravity takes no effort.
     client.put("/api/ai/prefs", json={**body, "use": {**use, "chat": "antigravity"}}, headers=H)
-    assert run_choice(settings) == ("gemini-3.8-flash-low", "", False)
+    assert run_choice(settings) == ("gemini-4-hydrogen-low", "", False)
     assert run_choice(settings, provider="codex") == ("gpt-6.1-sol", "low", False)
     # Each kind runs on the CLI of its own pick: Briefing on Codex, the rest untouched.
     client.put("/api/ai/prefs", json={**body, "use": {**use, "brief": "codex"}}, headers=H)
