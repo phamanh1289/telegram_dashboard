@@ -12,7 +12,6 @@ from .. import ai
 from ..errors import ApiError
 from ..models import FileInfo, GroupInfo, LinkSpan, Member, SentMessage, StoredMessage, TelegramCodeSent, utf16_len
 from .bridge import LoginRequired, PartialBackfill, SendRejected, TelegramBridge, split_format
-from .release import is_release, search_release
 
 log = logging.getLogger("telegram_dashboard.telegram")
 
@@ -168,11 +167,11 @@ class TelethonTransport:
             reply, topic = _reply_fields(msg.reply_to)
             reply = None if reply == topic else reply  # a forum topic's own messages point at its root
             if msg.action is None and ((msg.sender_id is not None and str(msg.sender_id) in b.watching)
-                    or is_release(msg.message) or (reply and await b.db.read(b.store.is_watched, chat_id, reply))
+                    or (reply and await b.db.read(b.store.is_watched, chat_id, reply))
                     or (edit and await b.db.read(b.store.is_watched, chat_id, msg.id))):  # fmt: skip
                 chat = await event.get_chat()
                 title = getattr(chat, "title", None) or chat_id
-                await b.on_group(await self._convert(msg), title, edit=edit, tagged=tagged)
+                await b.on_group(await self._convert(msg), title, edit=edit)
         except Exception as e:  # never in the way of the tags below
             log.warning("Lắng nghe check failed (chat %s, message %s): %s", chat_id, msg.id, type(e).__name__)
         if tagged:
@@ -339,9 +338,6 @@ class TelethonTransport:
             log.warning("Lắng nghe look-back cut short by a %ss flood wait", e.seconds)
             raise PartialBackfill(out, e.seconds) from e
         return out
-
-    async def fetch_release(self, cutoff: datetime) -> list[tuple[str, StoredMessage]]:
-        return await search_release(self.client, self._convert, cutoff)
 
     async def _dialog_from(self, d, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]:
         """What `senders` wrote in this group since `cutoff` (one search each)."""

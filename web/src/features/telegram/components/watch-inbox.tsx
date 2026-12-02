@@ -1,50 +1,47 @@
 "use client";
 
-import { ArrowLeft, AtSign, CheckCheck, CornerDownRight, type LucideIcon, Megaphone, PenLine, Plus, RotateCw, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, AtSign, CheckCheck, ChevronDown, CornerDownRight, Ear, type LucideIcon, Megaphone, PenLine, Plus, RotateCw, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { use, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GROUP_NEST, GroupBar } from "@/shared/components/ai/day-groups";
 import { AiFetching, AllDone, useAiWait, useReload } from "@/shared/components/ai/fetching";
 import { DeepBulkAction, openDeep } from "@/features/telegram/components/deep-think";
 import { deepTarget, WatchCard } from "@/features/telegram/components/watch-pairs";
 import { Button } from "@/shared/components/ui/button";
-import { Dropdown } from "@/shared/components/ui/dropdown";
+import { Dropdown, MultiDropdown } from "@/shared/components/ui/dropdown";
+import { Fold } from "@/shared/components/ui/fold";
 import { Empty } from "@/shared/components/ui/empty";
 import { Hint } from "@/shared/components/ui/hint";
 import { Kbd } from "@/shared/components/ui/kbd";
 import { Segmented } from "@/shared/components/ui/segmented";
 import { type Message } from "@/shared/lib/api";
-import { msgKey, QaCodes, scanLines, useListShortcuts, useScan, useTasks } from "@/features/telegram/lib/inbox";
-import { clustersOf, isReply, RELEASE_TAB, releaseRows, useSeen, useWatchRows, useWatchTabs, type WatchCluster, type WatchRow } from "@/features/telegram/lib/watch";
-import { AddWatchTab, RemoveWatchTab } from "@/features/telegram/components/watch-tabs";
-import { useLinger } from "@/shared/hooks/use-linger";
+import { msgKey, QaCodes, rulesQuery, scanLines, useListShortcuts, useScan, useTasks, useWatchSenders } from "@/features/telegram/lib/inbox";
+import { clustersOf, isReply, useSeen, useWatchRows, type WatchCluster, type WatchRow } from "@/features/telegram/lib/watch";
+import { RulesSection } from "@/features/telegram/components/tools-menu";
 import { useNow } from "@/shared/hooks/use-now";
-import { getPref, put, useRole, usesCode } from "@/shared/lib/prefs";
+import { useRole, usesCode } from "@/shared/lib/prefs";
 import { cn, fold } from "@/shared/lib/utils";
 import { type Key, useT } from "@/shared/lib/i18n";
 
 type Tab = "unread" | "read";
-const WATCH_TAB = "watchTab"; // the Lắng nghe tab last open
 type Section = { id: string; title: Key; note?: Key; icon: LucideIcon; tone: string; cards: WatchCluster[] };
 
 const rowsOf = (c: WatchCluster) => [c.head, ...c.answers];
 const unreadIn = (cs: WatchCluster[]) => cs.reduce((n, c) => n + rowsOf(c).filter((r) => !r.seen).length, 0);
-/** A release message is a card of its own (no answers nested: it is not one of the tab's people). */
-const single = (r: WatchRow): WatchCluster => ({ head: r, answers: [], last: Date.parse(r.message.date), seen: r.seen });
 const isPair = (c: WatchCluster) => c.answers.length > 0 || isReply(c.head.message);
 
 /** Unread: their open tags of you first (left out of Việc cần xử lý, done here), then pairs (an answer, or a reply with
  *  its tin gốc: Đối chiếu), then what they changed after you read it, then new ones; oldest first (read in order).
- *  Read, and tab Release: newest first. A card moves with its newest message. */
-function sectionsOf(cards: WatchCluster[], tab: Tab, release: boolean): Section[] {
+ *  Read: newest first. A card moves with its newest message. */
+function sectionsOf(cards: WatchCluster[], tab: Tab): Section[] {
   const old = [...cards].sort((a, b) => a.last - b.last);
-  if (release) return [{ id: "release", title: "Release / Go-live", icon: Megaphone, tone: "text-signal-2", cards: old.reverse() }];
   if (tab === "read") return [{ id: "read", title: "Đã đọc", icon: CheckCheck, tone: "text-ok", cards: old.reverse() }];
-  const changed = (c: WatchCluster) => rowsOf(c).some((r) => !r.seen && (r.edited || !!r.message.deleted));
+  const changed = (c: WatchCluster) => rowsOf(c).some((r) => !r.seen && r.edited);
   const pair = (c: WatchCluster) => !c.head.tag && isPair(c);
   return [
     { id: "tag", title: "Tag bạn", note: "xử lý ở đây, Xong là đã đọc", icon: AtSign, tone: "text-hl-2", cards: old.filter((c) => c.head.tag) },
     { id: "pair", title: "Có trả lời", note: "tin gốc ↔ trả lời, Đối chiếu ngay", icon: CornerDownRight, tone: "text-info", cards: old.filter(pair) },
-    { id: "changed", title: "Đã sửa / xóa", note: "đọc lại phần thay đổi", icon: PenLine, tone: "text-signal-2", cards: old.filter((c) => !c.head.tag && !pair(c) && changed(c)) },
+    { id: "changed", title: "Đã sửa", note: "đọc lại phần thay đổi", icon: PenLine, tone: "text-signal-2", cards: old.filter((c) => !c.head.tag && !pair(c) && changed(c)) },
     { id: "new", title: "Mới", note: "cũ nhất ở trên", icon: Megaphone, tone: "text-ink-2", cards: old.filter((c) => !c.head.tag && !pair(c) && !changed(c)) },
   ];
 }
@@ -59,10 +56,10 @@ function tally(cards: WatchCluster[], key: (i: WatchRow) => [string, string]) {
   return [...m].sort((a, b) => b[1].n - a[1].n);
 }
 
-/** Tab Lắng nghe: tab Release (release / go-live messages of every group), then one tab per set of people (PO/PM,
- *  Mobile…; + adds one, the bin removes it): what they wrote in the groups (tag or not), each message with its tin gốc
- *  open and the answers to it nested, to read and check (Đối chiếu); the same look and keys as Việc cần xử lý. What Q&A
- *  shows is left to Q&A. */
+/** Tab Lắng nghe: what the people listened to (the header's list: add / remove in place, as Settings › Lắng nghe) wrote
+ *  in the groups (tag or not), each message with its tin gốc open and the answers to it nested, to read and check
+ *  (Đối chiếu); the same look and keys as Việc cần xử lý. What Q&A shows is left to Q&A; deleted, done or sent to an AI
+ *  session is left out. */
 export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onBack, itemsRef, jump }: {
   range: string;
   search: string;
@@ -76,18 +73,9 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
   const t = useT();
   const { q, rows: every } = useWatchRows(range, use(QaCodes));
   const tasks = useTasks();
-  const tabs = useWatchTabs();
-  const tabList = useMemo(() => tabs.data ?? [], [tabs.data]);
-  const [pickedTab, pickTab] = useState(() => getPref(WATCH_TAB) ?? "");
-  const setPickedTab = (name: string) => { pickTab(name); put(WATCH_TAB, name); }; // back on this tab next time
-  // a removed tab falls back to the first tab of people, none: Release (not while the tabs load: no flash of Release)
-  const active = pickedTab === RELEASE_TAB ? undefined : tabList.find((x) => x.name === pickedTab) ?? tabList[0];
-  const release = pickedTab === RELEASE_TAB || (tabs.isSuccess && !active);
-  const [adding, setAdding] = useState(false), [removing, setRemoving] = useState(false);
-  const addShown = useLinger(adding), removeShown = useLinger(removing && active); // mounted until closed
-  const released = useMemo(() => releaseRows(every).map(single), [every]);
-  const cardsOf = useMemo(() => new Map(tabList.map((x) => [x.name, clustersOf(every, x.senders)])), [every, tabList]);
-  const cards = useMemo(() => (release ? released : active ? cardsOf.get(active.name) ?? [] : []), [release, active, cardsOf, released]);
+  const po = useWatchSenders(), rulesOk = useQuery(rulesQuery).isSuccess; // no one listened to: say so once rules load
+  const [listing, setListing] = useState(false); // the people listened to, folded open under the header
+  const cards = useMemo(() => clustersOf(every, po), [every, po]);
   const [reloading, reload] = useReload([["watch"]]);
   const wait = useAiWait(q.isPending || reloading);
   const now = useNow();
@@ -101,23 +89,24 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
   // Person (who wrote the card's message) and group filters, most cards first. One that empties out falls back to all.
   const people = useMemo(() => tally(found, (i) => [i.message.sender_id ?? "", i.message.sender_name ?? "?"]), [found]);
   const groups = useMemo(() => tally(found, (i) => [i.message.chat_id, i.chat_title]), [found]);
-  const [pickedPerson, setPerson] = useState(""), [pickedGroup, setGroup] = useState("");
+  const [pickedPerson, setPerson] = useState(""), [pickedGroups, setGroups] = useState<string[]>([]);
   const person = people.some(([id]) => id === pickedPerson) ? pickedPerson : "";
-  const group = groups.some(([id]) => id === pickedGroup) ? pickedGroup : "";
-  const shown = useMemo(() => found.filter((c) => (!person || c.head.message.sender_id === person) && (!group || c.head.message.chat_id === group)), [found, person, group]);
-  const unread = unreadIn(cards); // the badge: no search / filter (this tab; the sidebar: every tab)
-  const sections = useMemo(() => sectionsOf(shown.filter((c) => c.seen === (tab === "read")), tab, release), [shown, tab, release]);
+  const picked = useMemo(() => pickedGroups.filter((id) => groups.some(([g]) => g === id)), [pickedGroups, groups]);
+  const shown = useMemo(() => found.filter((c) => (!person || c.head.message.sender_id === person) && (!picked.length || picked.includes(c.head.message.chat_id))), [found, person, picked]);
+  const unread = unreadIn(cards); // the badge: no search / filter
+  const sections = useMemo(() => sectionsOf(shown.filter((c) => c.seen === (tab === "read")), tab), [shown, tab]);
   const heads = useMemo(() => sections.flatMap((s) => s.cards), [sections]);
   const items = useMemo(() => heads.map((c) => c.head.message), [heads]);
   // "Đọc hết": the copies only; an open tag stays until you handle it (Xong marks it read)
   const open = useMemo(() => (tab === "unread" ? heads.flatMap((c) => rowsOf(c).filter((r) => !r.tag && !r.seen).map((r) => r.message)) : []), [heads, tab]);
   // Đối chiếu hàng loạt: the pairs of the one group picked (a session checks one group)
-  const pairs = useMemo(() => (group && !release ? shown.filter(isPair) : []), [shown, group, release]);
+  const group = picked.length === 1 ? picked[0] : "";
+  const pairs = useMemo(() => (group ? shown.filter(isPair) : []), [shown, group]);
   const scan = useScan(), scanning = !!scan && !!q.data && items.length === 0;
   const onDeep = useCallback((m: Message) => {
     const c = heads.find((x) => msgKey(x.head.message) === msgKey(m));
-    if (code && c && !release && isPair(c)) openDeep(deepTarget(c)); // as the button: pairs only
-  }, [heads, code, release]);
+    if (code && c && isPair(c)) openDeep(deepTarget(c)); // as the button: pairs only
+  }, [heads, code]);
   const focused = useListShortcuts(items, onReply, false, { onDeep });
   useEffect(() => { if (itemsRef) itemsRef.current = items; }, [items, itemsRef]);
   const tasksOf = useCallback((m: Message) => tasks.get(msgKey(m)), [tasks]);
@@ -126,28 +115,18 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
     <section aria-label={t("Lắng nghe")} className="relative flex min-h-0 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3 md:px-5">
         <Button size="icon-sm" variant="ghost" className="md:hidden" onClick={onBack} aria-label={t("Quay lại")}><ArrowLeft /></Button>
-        <div className="min-w-0 overflow-x-auto">
-          <Segmented id="watch-group" label={t("Tab lắng nghe")} value={release ? RELEASE_TAB : active?.name ?? null} onChange={setPickedTab}
-            items={[
-              { value: RELEASE_TAB, label: <span className="inline-flex items-center gap-1"><Megaphone className="size-3.5" aria-hidden />{t("Release")}<Count n={unreadIn(released)} /></span>, title: t("Tin release / go-live ở mọi nhóm") },
-              ...tabList.map((x) => ({ value: x.name, label: <>{x.name}<Count n={unreadIn(cardsOf.get(x.name) ?? [])} /></>, title: x.rules.map((r) => r.label || `#${r.value}`).join(", ") })),
-            ]} />
-        </div>
-        <Hint side="bottom" text={t("Thêm tab: đặt tên và chọn người cần lắng nghe")}>
-          <Button size="icon-xs" variant="ghost" className="shrink-0" aria-label={t("Thêm tab lắng nghe")} onClick={() => setAdding(true)}><Plus aria-hidden /></Button>
+        <Hint side="bottom" text={t("Thêm / bớt người lắng nghe: mọi tin họ gửi trong các nhóm về đây")}>
+          <Button size="xs" variant="ghost" aria-expanded={listing} onClick={() => setListing((v) => !v)}>
+            <Ear aria-hidden /> {t("Người lắng nghe")}<Count n={po.size} />
+            <ChevronDown aria-hidden className={cn("transition-transform duration-(--dur-short) ease-(--ease-out)", listing && "rotate-180")} />
+          </Button>
         </Hint>
-        {active && !release && (
-          <Hint side="bottom" text={t("Xóa tab “{name}”", { name: active.name })}>
-            <Button size="icon-xs" variant="ghost" className="ml-auto shrink-0 text-ink-3 hover:text-error" aria-label={t("Xóa tab “{name}”", { name: active.name })} onClick={() => setRemoving(true)}><Trash2 aria-hidden /></Button>
-          </Hint>
-        )}
       </div>
-      {addShown && <AddWatchTab open={adding} tabs={tabList} onClose={() => setAdding(false)} onAdded={setPickedTab} />}
-      {removeShown && <RemoveWatchTab open={removing} tab={removeShown} onClose={() => setRemoving(false)} />}
+      <Fold open={listing}><div className="border-b px-3 pb-3 md:px-5"><RulesSection kinds={["watch"]} /></div></Fold>
       <div className="@container flex h-11 shrink-0 items-center gap-2 border-b px-3 md:px-5">
         <Segmented id="watch-tab" label={t("Chưa đọc hoặc đã đọc")} value={tab} onChange={setTab}
           items={[
-            { value: "unread", label: <>{t("Chưa đọc")}<Count n={unread} /></>, title: t("Tin mới và tin họ đã sửa / xóa sau khi bạn đọc") },
+            { value: "unread", label: <>{t("Chưa đọc")}<Count n={unread} /></>, title: t("Tin mới và tin họ đã sửa sau khi bạn đọc") },
             { value: "read", label: t("Đã đọc"), title: t("Tin bạn đã đánh dấu đọc") },
           ]} />
         <p className="min-w-0 truncate text-sm text-ink-2" aria-live="polite">
@@ -157,10 +136,11 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
         </p>
         {people.length > 1 && (
           <Dropdown label={t("Lọc theo người")} value={person} onChange={setPerson} className={cn("h-7 w-auto max-w-40", person && "border-hl text-hl-2")}
-            options={[{ value: "", label: t("Cả tab ({n} tin)", { n: found.length }) }, ...people.map(([id, p]) => ({ value: id, label: t("{name} ({n} tin)", { name: p.title, n: p.n }) }))]} />
+            options={[{ value: "", label: t("Mọi người ({n} tin)", { n: found.length }) }, ...people.map(([id, p]) => ({ value: id, label: t("{name} ({n} tin)", { name: p.title, n: p.n }) }))]} />
         )}
         {groups.length > 1 && (
-          <Dropdown label={t("Lọc theo nhóm")} value={group} onChange={setGroup} className={cn("h-7 w-auto max-w-48", group && "border-hl text-hl-2")}
+          <MultiDropdown label={t("Lọc theo nhóm")} values={picked} onChange={setGroups} className={cn("h-7 w-auto max-w-48", picked.length > 0 && "border-hl text-hl-2")}
+            many={(n) => t("{n} nhóm", { n })}
             options={[{ value: "", label: t("Mọi nhóm ({n} tin)", { n: found.length }) }, ...groups.map(([id, g]) => ({ value: id, label: t("{name} ({n} tin)", { name: g.title, n: g.n }) }))]} />
         )}
         {pairs.length > 0 && (
@@ -200,21 +180,20 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
             </Button>
           </div>
         )}
-        <div key={`${release ? RELEASE_TAB : active?.name}:${tab}`} className="@container grid gap-1 pb-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-(--dur-short)">
+        <div key={tab} className="@container grid gap-1 pb-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-(--dur-short)">
           {q.isSuccess && items.length === 0 && !scanning && (search.trim() ? (
             <Empty icon={<Search />} title={t("Không có tin nào khớp “{q}”.", { q: search.trim() })} className="py-20"
               action={<Button size="sm" variant="outline" onClick={onClearSearch}>{t("Xóa tìm kiếm")}</Button>} />
-          ) : release ? (
-            <Empty icon={<Megaphone />} title={tab === "read" ? t("Chưa đọc tin nào") : t("Chưa có tin release mới")} className="py-20"
-              action={tabs.isSuccess && !tabList.length ? <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> {t("Thêm tab lắng nghe")}</Button> : undefined}>
-              {t("Tin ở mọi nhóm có release, go-live, deploy, lên prod, production, hotfix, rollout hay số phiên bản (v2.3) tự về đây, kèm thông báo.")}
-              {tabs.isSuccess && !tabList.length && <> {t("Muốn nghe mọi tin của PO / PM, Mobile…: tạo một tab và chọn người.")}</>}
+          ) : rulesOk && !po.size ? (
+            <Empty icon={<Ear />} title={t("Chưa lắng nghe ai")} className="py-20"
+              action={<Button size="sm" variant="outline" onClick={() => setListing(true)}><Plus /> {t("Thêm người cần lắng nghe")}</Button>}>
+              {t("Muốn nghe mọi tin của PO / PM, Mobile…: thêm người, mọi tin họ gửi trong các nhóm (kể cả không tag bạn) về đây.")}
             </Empty>
           ) : tab === "read" ? (
             <Empty icon={<CheckCheck />} title={t("Chưa đọc tin nào")} className="py-20">{t("Tin bạn đánh dấu đã đọc nằm ở đây.")}</Empty>
           ) : (
             <Empty art={<AllDone className="mb-1" />} title={t("Đã đọc hết!")} className="py-20">
-              {t("Tin mới của những người trong tab này, câu trả lời cho tin của họ, và tin họ sửa hay xóa sau khi bạn đọc, sẽ tự hiện ở đây.")}
+              {t("Tin mới của những người bạn lắng nghe, câu trả lời cho tin của họ, và tin họ sửa sau khi bạn đọc, sẽ tự hiện ở đây.")}
             </Empty>
           ))}
           {sections.map((s) => s.cards.length > 0 && (

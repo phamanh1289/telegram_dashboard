@@ -412,23 +412,12 @@ class MessageRef(BaseModel):
     message_id: str
 
 
-class WatchItem(BaseModel):  # tab Lắng nghe: a message of someone a tab of Settings › Lắng nghe lists
+class WatchItem(BaseModel):  # tab Lắng nghe: a message of someone Settings › Lắng nghe lists, or an answer to it
     chat_title: str
-    message: MessageDTO  # deleted: they deleted it after it was kept
+    message: MessageDTO
     seen: bool
     edited: bool  # edited after it was first kept (unread again)
     answer_of: str | None = None  # it answers this kept message (same chat): shown under it
-    release: bool = False  # announces a release / go-live: tab Release
-
-
-class WatchPerson(BaseModel):
-    user_id: str = Field(pattern=r"^-?\d{1,20}$")  # a Telegram user id (searched by it)
-    name: str = Field(default="", max_length=200)
-
-
-class WatchTabRequest(BaseModel):  # Lắng nghe's +: a tab is a name and its people, made in one go
-    name: str = Field(min_length=1, max_length=60, pattern=r"\S")
-    people: list[WatchPerson] = Field(min_length=1, max_length=50)
 
 
 class WatchSeenRequest(BaseModel):

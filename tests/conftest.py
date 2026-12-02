@@ -102,9 +102,6 @@ class FakeTransport:
     async def fetch_watch(self, cutoff, senders):
         return []
 
-    async def fetch_release(self, cutoff):
-        return []
-
     async def latest_id(self, chat_id):
         return max((m.message_id for m in self.history.get(chat_id, [])), default=0)
 

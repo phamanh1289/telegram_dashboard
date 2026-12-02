@@ -8,7 +8,6 @@ import { AUTO_BRIEF } from "@/features/telegram/components/briefing-page";
 import { BUILTIN_WAITS, ROLE_WAITS, saveWaitChoices, toChoice, useWaitChoices, WAIT_ON, waitName } from "@/features/telegram/components/briefing/waits";
 import { ADD_CHIP, POP, RulesCount, RulesSection } from "@/features/telegram/components/tools-menu";
 import { rulesQuery } from "@/features/telegram/lib/inbox";
-import { useWatchTabs } from "@/features/telegram/lib/watch";
 import { Card, quietBtn, Row, usePrivacy } from "@/features/settings/components/parts";
 import { TelegramLogin } from "@/features/telegram/components/login";
 import { ScanPicker } from "@/features/telegram/components/scan-picker";
@@ -27,15 +26,6 @@ export function useAgentTagsShown() {
   const code = usesCode(useRole());
   const left = useQuery({ ...rulesQuery, select: (rs) => rs.some((r) => r.kind.startsWith("tag_")) }).data;
   return code || !!left;
-}
-
-/** Settings › Lắng nghe: the people of each tab, added / removed in place (tabs come and go on the Lắng nghe page). */
-function WatchRules() {
-  const t = useT();
-  const tabs = useWatchTabs().data;
-  if (!tabs) return <RulesSection kinds={["watch"]} />; // loading / failed: its skeleton or retry
-  if (!tabs.length) return <p className="pt-1 text-xs text-ink-3">{t("Chưa có tab nào: tạo ở trang Lắng nghe (nút +).")}</p>;
-  return tabs.map((x) => <RulesSection key={x.name} kinds={["watch"]} group={x.name} />);
 }
 
 /** Telegram-only preferences: the account, the queue, notifications, Q&A, Briefing, rules, local data. */
@@ -109,8 +99,8 @@ export function TelegramGroup() {
       <WaitChoicesRow />
     </Card>
 
-    <Card badge={<RulesCount kinds={["watch"]} />} title="Lắng nghe" info="Mỗi tab của trang Lắng nghe (PO/PM, Mobile…) và người trong đó: mọi tin họ gửi trong các nhóm (kể cả không tag bạn) về tab để đọc lại; tin họ sửa hay xóa sau khi bạn đọc quay lại Chưa đọc. Thêm người: lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý. Thêm / xóa tab ở trang Lắng nghe; gỡ hết người thì tab mất.">
-      <WatchRules />
+    <Card badge={<RulesCount kinds={["watch"]} />} title="Lắng nghe" info="Những người bạn lắng nghe: mọi tin họ gửi trong các nhóm (kể cả không tag bạn) về trang Lắng nghe để đọc lại; tin họ sửa sau khi bạn đọc quay lại Chưa đọc. Thêm người: lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý. Cũng thêm / bớt được ngay ở trang Lắng nghe (nút Người lắng nghe).">
+      <RulesSection kinds={["watch"]} />
     </Card>
 
     <Card advanced badge={<RulesCount kinds={["sender", "keyword"]} />} title="Luôn bỏ qua" info="Tag khớp tự sang Đã xử lý, không báo; tin của người gửi trong danh sách cũng không vào tóm tắt Briefing / Digest. Thêm người gửi ở đây hoặc bằng “Luôn bỏ qua …” trong menu Hoãn của một tin. Bấm × trên chip để nhận thông báo lại; tag đã dọn trước đó không tự mở lại.">
