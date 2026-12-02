@@ -104,16 +104,26 @@ def test_be_answers_go_on_in_their_session_and_agent_rule_opens_one(tmp_path, mo
         assert last[-1].get("auto") is True and "auto" not in last[-2]  # the log tells whose turn it was
         assert [x["mcp"] for x in last[-2:]] == [False, False]  # the relay follows that turn's "Dùng MCP / plugin"
 
+        # Stop: the answer that waited for the turn does not run after it, it goes back to the user (the page saw it)
+        c.post(f"/api/tasks/{t['id']}/message", json={"text": "chậm", "edit": True}, headers=H)
+        tag(msg(14, "@me thêm ý 2b", sender="77", reply=2))
+        assert c.get(f"/api/tasks/{t['id']}/events").json()["answers"] == ["U77"]
+        assert c.post(f"/api/tasks/{t['id']}/stop", headers=H).status_code == 204
+        stopped = turns(t["id"], 5)
+        assert len(stopped) == 5 and not auto.pending.get(t["id"]) and st.auto_pending() == {}
+        ev = c.get(f"/api/tasks/{t['id']}/events").json()
+        assert ev["answers"] == [] and "không tự chạy câu trả lời của U77 (tin #14)" in ev["items"][-1]["text"]
+
         # quota at the threshold: the answer waits (kept in the DB: a restart reads it back), runs once quota is back
         monkeypatch.setattr(autobe, "quota_now", lambda _settings: {"5h": 85.0})
         tag(msg(7, "@me thêm ý 3", sender="77", reply=2))
         assert auto.pending.get(t["id"]) and auto.error.startswith("tạm dừng, quota Claude 5h 85%")
         held = c.get(f"/api/tasks/{t['id']}/events").json()["items"]
-        assert sum(i["kind"] == "user" for i in held) == 4 and "Vòng BE tạm dừng" in held[-1]["text"]  # said why
+        assert sum(i["kind"] == "user" for i in held) == 5 and "Vòng BE tạm dừng" in held[-1]["text"]  # said why
         assert [m.message_id for m in st.auto_pending()[t["id"]]] == [7]  # what AutoBe.restore reads at the next start
         monkeypatch.setattr(autobe, "quota_now", lambda _settings: {})
         c.portal.call(auto.flush, t["id"])
-        assert "[#7] U77" in turns(t["id"], 5)[-1]["text"] and auto.error == "" and st.auto_pending() == {}
+        assert "[#7] U77" in turns(t["id"], 6)[-1]["text"] and auto.error == "" and st.auto_pending() == {}
 
         # a try that still finds no quota books the next one (it used to try once, then wait for ever)
         monkeypatch.setattr(autobe, "quota_now", lambda _settings: {"5h": 85.0})
@@ -129,7 +139,7 @@ def test_be_answers_go_on_in_their_session_and_agent_rule_opens_one(tmp_path, mo
         assert auto.pending.get(t["id"])
         monkeypatch.setattr(autobe, "quota_now", lambda _settings: {"5h": 85.0})
         c.portal.call(auto.flush, t["id"])
-        assert "[#12] U77" in turns(t["id"], 6)[-1]["text"] and not auto.pending.get(t["id"])
+        assert "[#12] U77" in turns(t["id"], 7)[-1]["text"] and not auto.pending.get(t["id"])
         spared = c.get(f"/api/tasks/{t['id']}/events").json()["items"]
         assert "--model sonnet" in [i for i in spared if i["kind"] == "result"][-1]["text"]
         assert "hạ model xuống sonnet" in [i for i in spared if i["kind"] == "note"][-1]["text"]
@@ -138,7 +148,7 @@ def test_be_answers_go_on_in_their_session_and_agent_rule_opens_one(tmp_path, mo
         # Done: no more relays into it
         c.put(f"/api/tasks/{t['id']}/handled", json={"handled": True, "react": False}, headers=H)
         tag(msg(8, "@me còn nữa", sender="77", reply=2))
-        assert len(turns(t["id"])) == 6
+        assert len(turns(t["id"])) == 7
 
         # relay + a Q&A thread no open session holds: the answer opens a plan session on the rule's project (the
         # question attached); the thread's next answer goes on in that session, not a second one

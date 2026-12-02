@@ -1577,7 +1577,8 @@ export interface paths {
         };
         /**
          * Watch
-         * @description Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), newest first.
+         * @description Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), the answers to them
+         *     and the release messages of every group, newest first.
          */
         get: operations["watch_api_watch_get"];
         put?: never;
@@ -5337,6 +5338,13 @@ export interface components {
             seen: boolean;
             /** Edited */
             edited: boolean;
+            /** Answer Of */
+            answer_of?: string | null;
+            /**
+             * Release
+             * @default false
+             */
+            release: boolean;
         };
         /** WatchPerson */
         WatchPerson: {

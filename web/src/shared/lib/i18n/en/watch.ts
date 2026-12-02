@@ -27,7 +27,6 @@ export default {
   "{name} ({n} tin)": (v) => `${v.name} (${msgs(v.n)})`,
   "Đánh dấu đã đọc mọi tin đang hiện": "Mark every message shown as read",
   "Đọc hết": "Read all",
-  "Chưa lắng nghe ai": "Not listening to anyone yet",
   "Tin bạn đánh dấu đã đọc nằm ở đây.": "Messages you mark read are kept here.",
   "Đã đọc hết!": "All read!",
   "Chuyển lại sang Chưa đọc": "Move back to Unread",
@@ -53,10 +52,21 @@ export default {
   "Thêm tab lắng nghe": "Add a listening tab",
   "Xóa tab “{name}”": "Remove the “{name}” tab",
   "Tải lại danh sách tin lắng nghe": "Reload the messages",
-  "Tạo một tab (vd. PO/PM, Mobile) và chọn người: mọi tin họ gửi trong nhóm sẽ về đây, kể cả không tag bạn.":
-    "Make a tab (e.g. PO/PM, Mobile) and pick people: everything they write in the groups lands here, tagged or not.",
-  "Tin mới của những người trong tab này, và tin họ sửa hay xóa sau khi bạn đọc, sẽ tự hiện ở đây.":
-    "New messages from the people in this tab, and ones they edit or delete after you read them, show up here by themselves.",
+  "Tin mới của những người trong tab này, câu trả lời cho tin của họ, và tin họ sửa hay xóa sau khi bạn đọc, sẽ tự hiện ở đây.":
+    "New messages from the people in this tab, the answers to them, and ones they edit or delete after you read them, show up here by themselves.",
+  "Release / Go-live": "Release / Go-live",
+  "Tin release / go-live ở mọi nhóm": "Release / go-live messages from every group",
+  "Có trả lời": "Answered",
+  "tin gốc ↔ trả lời, Đối chiếu ngay": "original ↔ reply, check right away",
+  "Đối chiếu code {n} cặp": "Check {n} pairs against the code",
+  "AI soi code dự án với từng cặp tin gốc ↔ trả lời của nhóm này và trả về một bảng: đã làm đúng, lệch, chưa làm.":
+    "AI checks each original ↔ reply pair of this group against the project code and returns a table: done right, off, not done.",
+  "đối chiếu": "check",
+  "Chưa có tin release mới": "No new release messages",
+  "Tin ở mọi nhóm có release, go-live, deploy, lên prod, production, hotfix, rollout hay số phiên bản (v2.3) tự về đây, kèm thông báo.":
+    "Messages in any group saying release, go-live, deploy, lên prod, production, hotfix, rollout or a version number (v2.3) land here by themselves, with a notification.",
+  "Muốn nghe mọi tin của PO / PM, Mobile…: tạo một tab và chọn người.":
+    "To hear everything PO / PM, Mobile… write: make a tab and pick people.",
   "Tạo tab": "Create tab",
   "Mọi tin những người này gửi trong các nhóm (kể cả không tag bạn) về tab này. Lấy cả tin cũ trong cùng khoảng ngày với Việc cần xử lý.":
     "Everything these people write in the groups (tagged or not) goes to this tab, older messages too over the same days as To do.",

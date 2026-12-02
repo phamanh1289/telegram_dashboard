@@ -25,7 +25,8 @@ import { splitState, StateCard } from "@/features/telegram/components/task-state
 
 // An AI Agent session's conversation: the log's events folded into turns, tool runs and results (steps: ai/steps.tsx).
 
-export type TaskLog = { items: TaskEvent[]; next: number; running?: boolean; queued?: Task["queued"] };
+// answers: who sent the answers Vòng BE runs once this turn ends (autobe.waiting)
+export type TaskLog = { items: TaskEvent[]; next: number; running?: boolean; queued?: Task["queued"]; answers?: string[] };
 
 /** A session's log, read as it grows (AI Agent and Đối chiếu BE alike). It grows in the cache (each poll appends the
  *  new lines), so coming back to a session shows it at once. */
@@ -37,12 +38,12 @@ export function useTaskLog(id: string | null, running: boolean) {
     queryFn: async ({ signal }): Promise<TaskLog> => {
       const prev = qc.getQueryData<TaskLog>(["task-events", id]);
       const read = (after: number) =>
-        api<{ items: TaskEvent[]; next: number; total: number; running: boolean; queued?: Task["queued"] }>(`/tasks/${id}/events?after=${after}`, { signal });
+        api<{ items: TaskEvent[]; next: number; total: number; running: boolean; queued?: Task["queued"]; answers?: string[] }>(`/tasks/${id}/events?after=${after}`, { signal });
       let after = prev?.next ?? 0;
       let r = await read(after);
       if (r.total < after) r = await read((after = 0)); // the task was re-run: start over
       if ((!r.running && prev?.running !== false) || (prev?.queued && !r.queued)) void qc.invalidateQueries({ queryKey: ["tasks"] }); // the result is in, or its turn came: the list's poll can be 10s behind
-      return { items: after ? [...prev!.items, ...r.items] : r.items, next: r.items.length ? r.next : after, running: r.running, queued: r.queued };
+      return { items: after ? [...prev!.items, ...r.items] : r.items, next: r.items.length ? r.next : after, running: r.running, queued: r.queued, answers: r.answers };
     },
     // Until the log itself says the run ended: the list can flip `running` off before the last poll caught the
     // result. The server keeps `running` true if the turn finishes during a log read, allowing one final poll.

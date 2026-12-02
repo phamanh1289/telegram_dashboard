@@ -41,16 +41,38 @@ function readOrigin(chat: string, id: string) {
   });
 }
 
+/** The message `m` answers (tin gốc), read with the other rows' in one batched /evidence call (cached 10 min). */
+const useOrigin = (m: Message) => useQuery({
+  queryKey: ["origin", m.chat_id, m.reply_to_id],
+  queryFn: () => readOrigin(m.chat_id, m.reply_to_id!),
+  staleTime: 10 * 60_000,
+});
+
+/** Tin gốc shown under a row (Lắng nghe opens it at once): the header's own read, no extra Telegram call. */
+export function OriginQuote({ m }: { m: Message }) {
+  const t = useT();
+  const q = useOrigin(m), o = q.data;
+  if (!o) return <p className="text-xs text-ink-3" role={q.isError ? "alert" : undefined}>{q.isError ? digestError(q.error) : q.isPending ? t("Đang tải…") : t("Tin gốc đã bị xóa hoặc không đọc được.")}</p>;
+  const name = o.outgoing ? t("Bạn") : o.sender_name || "?";
+  return (
+    <div className="grid gap-0.5 text-sm">
+      <span className="flex min-w-0 items-baseline gap-x-2 text-xs">
+        <b className="truncate font-bold" style={{ color: nameColor(name) }}>{name}</b>
+        <span className="ml-auto shrink-0 font-mono text-ink-3 tabular-nums">{timeLabel(o.date)} · #{o.message_id}</span>
+      </span>
+      <span className="line-clamp-6 whitespace-pre-line break-words text-ink">
+        {o.text || (o.media_kind ? t("[{kind}, chưa tải]", { kind: t(MEDIA[o.media_kind] ?? "Tệp đính kèm") }) : "")}
+      </span>
+    </div>
+  );
+}
+
 /** Header "tin gốc @user": who wrote the message this one answers, at a glance; hover / focus shows it in a card.
  *  A click goes to it in the list, or folds it open under the row (`onClick`). */
 export function ReplyOrigin({ m, quote, onClick }: { m: Message; quote: boolean; onClick: (e: React.MouseEvent<HTMLElement>) => void }) {
   const t = useT();
   const [hover, setHover] = useState(false);
-  const q = useQuery({
-    queryKey: ["origin", m.chat_id, m.reply_to_id],
-    queryFn: () => readOrigin(m.chat_id, m.reply_to_id!),
-    staleTime: 10 * 60_000,
-  });
+  const q = useOrigin(m);
   const o = q.data;
   const name = o && (o.outgoing ? t("Bạn") : o.sender_name || "?");
   const who = o && !o.outgoing && o.sender_username ? `@${o.sender_username}` : name;

@@ -100,6 +100,7 @@ class AutoBe:
         self.rev = 0  # bumped when it started a turn / session or failed: the page reads its sessions again
         self._bg: set[asyncio.Task] = set()
         self._held: set[str] = set()  # sessions told (once) that their answers wait for quota
+        self._stopping: set[str] = set()  # the user's Stop under way: its turn's end starts no relay (stop)
         self._retry: asyncio.TimerHandle | None = None
         self._lock = asyncio.Lock()  # on_tags one call at a time
 
@@ -249,7 +250,8 @@ class AutoBe:
                 self._hold(f"câu trả lời cho phiên REF-{task_id[-6:]} đang chờ", over)
             self._later()
             return
-        if not self.pending.get(task_id) or s.agent.running(task_id):  # taken / started while the row was read
+        # taken / started / stopped while the row was read
+        if not self.pending.get(task_id) or s.agent.running(task_id) or task_id in self._stopping:
             return
         msgs, rest = self.pending[task_id][:MAX_REFS], self.pending.pop(task_id)[MAX_REFS:]
         if rest:  # the turn after this one takes them
@@ -285,6 +287,27 @@ class AutoBe:
     def on_idle(self, task_id: str) -> None:
         if self.pending.get(task_id):
             self.spawn(self.flush(task_id))
+
+    def waiting(self, task_id: str) -> list[str]:
+        """Who sent the answers waiting for this session's turn to end (the page says a relay comes next)."""
+        return list(dict.fromkeys(m.sender_name or "?" for m in self.pending.get(task_id, [])))
+
+    async def stop(self, task_id: str) -> None:
+        """The user's Stop (or a delete): the turn ends without a relayed turn starting after it, and the answers that
+        waited go back to the user (still tags, not sent along: the paperclip attaches them) instead of running on."""
+        self._stopping.add(task_id)
+        try:
+            await self.s.agent.stop(task_id)
+        finally:
+            self._stopping.discard(task_id)
+        if not (msgs := self.pending.pop(task_id, None)):
+            return
+        await self.s.db.write(self.s.store.auto_pending_drop, task_id)
+        names = ", ".join(dict.fromkeys(m.sender_name or "?" for m in msgs))
+        ids = ", ".join(f"#{m.message_id}" for m in msgs)
+        self.s.agent.note(task_id, f"Đã dừng nên Vòng BE không tự chạy câu trả lời của {names} (tin {ids}). Muốn AI "
+                                   "làm tiếp: đính kèm tin bằng nút kẹp giấy rồi gửi.")  # fmt: skip
+        self._bump()
 
     async def open(self, m: StoredMessage, rule: dict, thread: list[StoredMessage] = ()) -> None:
         """A plan session on the tag, as "Giao AI Agent" without a note would start it. `thread`: what the tag answers

@@ -76,19 +76,26 @@ async def chain_code(fetch: Fetch, mid: int, hops: int = 10) -> str | None:
 def find_threads(msgs: list[StoredMessage]) -> list[tuple[str, list[StoredMessage]]]:
     """Threads in `msgs`, each oldest first: it starts at the first message naming a #QA code and takes every message
     naming that code or replying, down any chain, to one already in it (ask → answer → follow-up → answer...). A code
-    first named in a reply (someone asked, you answered with Q&A) puts the message it replies to first: the question."""
+    first named in a reply (someone asked, you answered with Q&A) puts the message it replies to first: the question.
+    Several codes first named in replies to one question (an AI Agent session asking BE and PO) each get a thread
+    with that question first; a reply to it naming no code joins the first."""
     live = sorted((m for m in msgs if not m.deleted), key=lambda m: m.message_id)  # a reply comes after its target
     by_id = {m.message_id: m for m in live}
     threads: dict[str, list[StoredMessage]] = {}
     owner: dict[int, str] = {}  # message id -> its thread's code
+    asked: set[int] = set()  # questions put first for a code named in a reply to them
     for m in live:
         codes = [c.upper() for c in _CODE.findall(m.text)]
-        code = next((c for c in codes if c in threads), None) or owner.get(m.reply_to_id) or next(iter(codes), None)
+        up = owner.get(m.reply_to_id)
+        own = next((c for c in codes if c in threads), None)
+        code = own or (None if m.reply_to_id in asked else up) or next(iter(codes), None) or up
         if not code:
             continue
-        if code not in threads and (q := by_id.get(m.reply_to_id)) and q.message_id not in owner:
+        q = by_id.get(m.reply_to_id)
+        if code not in threads and q and (q.message_id not in owner or q.message_id in asked):
             threads[code] = [q]
-            owner[q.message_id] = code
+            owner.setdefault(q.message_id, code)
+            asked.add(q.message_id)
         threads.setdefault(code, []).append(m)
         owner[m.message_id] = code
     return [(f"#QA{c}", ms) for c, ms in threads.items()]
@@ -112,6 +119,10 @@ if __name__ == "__main__":
     assert codes("hỏi\n#QA_BE_7 #qa_qc_8 #QA9 #QA_XX_1") == {"#QA_BE_7", "#QA_QC_8", "#QA9"}
     got = [(c, [m.message_id for m in ms]) for c, ms in find_threads([msg(1, "API?\n#QA_BE_5"), msg(2, "ok #qa_be_5")])]
     assert got == [("#QA_BE_5", [1, 2])], got
+    asks = [msg(1, "hạn 24h?"), msg(2, "API?\n#REF-13dbee\n#QA_BE_5", 1), msg(3, "màn nào?\n#REF-13dbee\n#QA_PO_6", 1),
+            msg(4, "trả lời PO", 3), msg(5, "thêm ý", 1)]  # fmt: skip
+    got = [(c, [m.message_id for m in ms]) for c, ms in find_threads(asks)]
+    assert got == [("#QA_BE_5", [1, 2, 5]), ("#QA_PO_6", [1, 3, 4])], got  # one question, asked to BE and PO
     assert has_tag("@minh_be xem giúp") and has_tag("hỏi @MinhBE nhé")
     assert has_tag("hỏi [Minh](tg://user?id=42) nhé")
     assert not has_tag("mail a.b@citics.vn") and not has_tag("@abc ngắn") and not has_tag("không tag ai")

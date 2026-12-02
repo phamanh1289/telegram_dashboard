@@ -209,7 +209,7 @@ def _started(task_id: str, t: asyncio.Task) -> None:
 async def remove_task(s, task_id: str) -> bool:
     """Delete a session for good: its run stopped first (so nothing writes back), then its row, refs, log, result and
     saved links. One path for the session's own Xóa, Cài đặt › Dữ liệu and Xóa dữ liệu nhóm. False: no such session."""
-    await s.agent.stop(task_id)
+    await s.autobe.stop(task_id)  # its end must not start a relayed turn on a session going away
     if not await s.db.write(s.store.delete_task, task_id):
         return False
     await asyncio.to_thread(delete_task_files, s.settings, task_id)
@@ -353,7 +353,9 @@ def build_router(settings) -> APIRouter:
         items, total = await asyncio.to_thread(s.agent.read, task_id, after)
         running = running or s.agent.running(task_id)
         items = [result_meta(i) for i in items]
-        return {"items": items, "next": total, "total": total, "running": running, "queued": s.agent.queued(task_id)}
+        # answers: who sent the ones Vòng BE runs once this turn ends
+        return {"items": items, "next": total, "total": total, "running": running, "queued": s.agent.queued(task_id),
+                "answers": s.autobe.waiting(task_id)}  # fmt: skip
 
     @r.post("/{task_id}/message", status_code=204)
     async def task_message(task_id: str, body: TaskMessage, request: Request) -> None:
@@ -409,7 +411,7 @@ def build_router(settings) -> APIRouter:
 
     @r.post("/{task_id}/stop", status_code=204)
     async def task_stop(task_id: str, request: Request) -> None:
-        await request.app.state.agent.stop(task_id)
+        await request.app.state.autobe.stop(task_id)
 
     @r.delete("/{task_id}", status_code=204)
     async def delete_task(task_id: str, request: Request) -> None:

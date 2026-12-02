@@ -16,7 +16,7 @@ import { cn } from "@/shared/lib/utils";
 import { type Key, useT } from "@/shared/lib/i18n";
 import { MEDIA, nameColor, richText } from "@/features/telegram/components/message/rich-text";
 import { RowActions } from "@/features/telegram/components/message/row-actions";
-import { ReplyOrigin } from "@/features/telegram/components/message/reply-origin";
+import { OriginQuote, ReplyOrigin } from "@/features/telegram/components/message/reply-origin";
 import { snoozeHint } from "@/features/telegram/components/message/snooze-menu";
 import { AnswersFor, byState, DeepFeat, SentBadge, TaskFeat } from "@/features/telegram/components/message/badges";
 import { ContextPanel } from "@/features/telegram/components/message/context-panel";
@@ -38,6 +38,8 @@ export type MessageItemProps = {
   fresh?: boolean; // arrived since you last looked (Q&A threads): a "Mới" pill
   bare?: boolean; // Q&A thread: no ID, "trả lời #…" or #QA badge (the order is the chain, the thread names its code)
   extra?: React.ReactNode; // a page's own control before the row actions (Q&A: "Chốt" this answer)
+  edge?: React.ReactNode; // takes the action strip's edge, the rest tuck behind it (Lắng nghe: ✓ Đánh dấu đã đọc, Đối chiếu)
+  quoteOpen?: boolean; // the message it answers starts open under it, from the header's batched read (Lắng nghe)
   clamp?: () => void; // Q&A thread: a long text shows its first lines with "Xem thêm"; called when it opens (stable)
   picked?: boolean; // in the to-do list's multi-selection
   onPick?: (m: Message) => void; // Shift+click: add to / drop from the selection
@@ -58,11 +60,11 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
 });
 
 function MessageRow({
-  m, head, clock, now, focused, groupTitle, isReplyTarget, tasks, onReply, live, liveReply, fresh, bare, extra, clamp, picked, onPick,
+  m, head, clock, now, focused, groupTitle, isReplyTarget, tasks, onReply, live, liveReply, fresh, bare, extra, edge, quoteOpen, clamp, picked, onPick,
 }: MessageItemProps) {
   const t = useT();
   const [showContext, setShowContext] = useState(false);
-  const [quote, setQuote] = useState(false); // the message it answers, read live (not in this list)
+  const [quote, setQuote] = useState(!!quoteOpen); // the message it answers, read live (not in this list)
   const name = m.outgoing ? t("Bạn") : (m.sender_name ?? t("Không rõ"));
   const done = m.handled;
   const snoozed = !done && !!m.snoozed_until && new Date(m.snoozed_until).getTime() > now;
@@ -109,7 +111,7 @@ function MessageRow({
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-1.5 text-xs leading-5">
             {extra}
-            <RowActions m={m} tag={!m.outgoing && !live} liveSnooze={!!live && !liveReply && !m.outgoing} liveWait={!!live && !liveReply && !m.deleted} showContext={showContext} onToggleContext={() => setShowContext((v) => !v)} />
+            <RowActions m={m} edge={edge} tag={!m.outgoing && !live} liveSnooze={!!live && !liveReply && !m.outgoing} liveWait={!!live && !liveReply && !m.deleted} showContext={showContext} onToggleContext={() => setShowContext((v) => !v)} />
           </div>
         </div>
         <RowMedia m={m} />
@@ -119,7 +121,7 @@ function MessageRow({
         {m.reply_to_id && (
           <Fold open={quote}>
             <div onClick={(e) => e.stopPropagation()} className="mt-1.5 cursor-auto rounded-lg border border-rule bg-paper-2/40 p-2.5">
-              <Evidence chatId={m.chat_id} ids={[m.reply_to_id]} />
+              {quoteOpen ? <OriginQuote m={m} /> : <Evidence chatId={m.chat_id} ids={[m.reply_to_id]} />}
             </div>
           </Fold>
         )}
@@ -146,7 +148,8 @@ function rowOpen(m: Message, onReply: (m: Message) => void, onPick?: (m: Message
   };
   const onClick = (e: React.MouseEvent<HTMLLIElement>) => {
     // Click anywhere on the row opens the reply panel (not on links/buttons or while selecting text).
-    if ((e.target as HTMLElement).closest("a,button,select,input,label")) return; // a control's own click
+    // A control's own click; [data-row-controls]: Lắng nghe's action strip as a whole, gaps between its buttons included
+    if ((e.target as HTMLElement).closest("a,button,select,input,label,[data-row-controls]")) return;
     const sel = window.getSelection();
     if (e.shiftKey && onPick) {
       sel?.removeAllRanges(); // Shift+click also extends a text selection

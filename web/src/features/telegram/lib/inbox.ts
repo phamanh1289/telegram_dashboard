@@ -459,7 +459,7 @@ export function useListShortcuts(
   items: Message[],
   onReply: (m: Message) => void,
   actions = true,
-  { onPick, initial = null }: { onPick?: (m: Message) => void; initial?: string | null } = {},
+  { onPick, initial = null, onDeep }: { onPick?: (m: Message) => void; initial?: string | null; onDeep?: (m: Message) => void } = {},
 ) {
   const [focused, setFocused] = useState<string | null>(initial); // initial: msgKey to start selected (e.g. "Mở nhóm")
   // The focused row left the list (done, snoozed, a bulk action): the row now at its place takes the cursor.
@@ -489,6 +489,7 @@ export function useListShortcuts(
         }
       } else if (k === " " && tag && onPick) onPick(tag); else if ((k === "r" || k === "Enter") && cur) onReply(cur);
       else if (k === "o" && cur) openInTelegram(cur);
+      else if (k === "b" && cur && onDeep) onDeep(cur); // Đối chiếu (Lắng nghe)
       else if (k === "x" && tag && !e.shiftKey) setHandled([tag], !tag.handled).catch(() => {}); // the toast already reported it
       else if (k === "x" && tag && !tag.handled) setHandled([tag], true, false).catch(() => {}); // Shift+x: no reaction
       else if (k === "s" && tag && !tag.handled) snooze([tag], new Date(Date.now() + 3600_000)).catch((err) => toast({ text: errorText(err, {}, t("Không hoãn được, thử lại")) }));
@@ -500,7 +501,7 @@ export function useListShortcuts(
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [items, focused, onReply, actions, onPick]);
+  }, [items, focused, onReply, actions, onPick, onDeep]);
   // A row reached with Tab (or a click on its controls) becomes the cursor row, so x / s / p act on what has focus.
   useEffect(() => {
     const onFocus = (e: FocusEvent) => {
