@@ -17,6 +17,7 @@ from ..desktop import applescript_str as _applescript_str
 from ..errors import ApiError
 from ..models import FileInfo, GroupInfo, Member, OutboxDTO, ReplyRequest, SentMessage, StoredMessage, utf16_len
 from ..storage import Db, Store
+from .release import is_release
 
 log = logging.getLogger("telegram_dashboard.telegram")
 
@@ -67,6 +68,8 @@ class Transport(Protocol):
     ) -> list[tuple[str, str, StoredMessage, bool]]: ...  # `senders`' messages (Lắng nghe) appended to `watched`
     # (title, message) `senders` wrote since `cutoff` in the groups; raises PartialBackfill when cut short
     async def fetch_watch(self, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]: ...
+    # (title, message) of the release / go-live messages since `cutoff` in every group; PartialBackfill when cut short
+    async def fetch_release(self, cutoff: datetime) -> list[tuple[str, StoredMessage]]: ...
     async def latest_id(self, chat_id: str) -> int: ...
     # `limit` messages older than `before` (None: the newest), oldest first, in one request
     async def fetch_older(self, chat_id: str, before: int | None, limit: int) -> list[StoredMessage]: ...
@@ -123,6 +126,8 @@ class TelegramBridge:
         self._scan_now = False  # scan_from asked for a scan: `_run` starts it on its next turn
         self.watching: set[str] = set()  # sender ids of the Lắng nghe tabs (rules `watch`): it keeps all they write
         self._watch_new: set[str] = set()  # added to Lắng nghe, their past not read yet (backfill_watch)
+        self._release_due: datetime | None = None  # Lắng nghe › Release: look back to here (backfill_release)
+        self._watch_lock = asyncio.Lock()  # on_group: "kept already?" and the write as one (one Release banner)
         if transport is not None:
             transport.attach(self)
 
@@ -197,6 +202,7 @@ class TelegramBridge:
         self._set_state("connecting")
         up = False  # connected and backfilled
         backfill_at = None  # monotonic time to retry a backfill that failed / was cut short
+        release_at = None  # the same for the release look-back (its own retry: the tags are not read again)
         while True:
             if up and not self.transport.is_connected():
                 up = False
@@ -224,6 +230,9 @@ class TelegramBridge:
                 backfill_at = await self.backfill_mentions()
             if up and backfill_at is None and self._watch_new and self.scan_days is not None:
                 backfill_at = await self.backfill_watch()  # after the tags: no retry or pick pending
+            due = release_at is None or time.monotonic() >= release_at
+            if up and backfill_at is None and self._release_due and due:
+                release_at = await self.backfill_release()
             # ponytail: liveness polling; Telethon 1.x exposes no reconnect event.
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), WATCH_INTERVAL if up else self.retry_delay)
@@ -284,6 +293,7 @@ class TelegramBridge:
                 self._spawn(self.on_tags([m for _, _, m, _ in found if (m.chat_id, m.message_id) in fresh]))
             if retry is None:  # read everything: reconnects look back the usual window, not the first pick
                 self._backfilled_at, self._partial, self.scan_days = started, None, BACKFILL_DAYS
+                self._release_due = min(cutoff, self._release_due or cutoff)  # then Release, on its own
                 if full:  # a full look-back read the people just added too
                     self._watch_new -= scanned
         except Exception as e:
@@ -327,13 +337,52 @@ class TelegramBridge:
             self._set_state("connected", None if retry is None else "backfill_partial")
         return None if retry is None else time.monotonic() + retry
 
-    async def on_watch(self, m: StoredMessage, title: str) -> None:
-        """A live message (new or edited) of someone in a Lắng nghe tab."""
+    async def backfill_release(self) -> float | None:
+        """Lắng nghe › Release over the look-back of the last full tag scan (a few global searches). Cut short / failed:
+        what was read is kept and only this is retried (the monotonic time returned), never the tags."""
+        retry, found = None, []
         try:
-            await self.db.write(self.store.watch_store, [(title, m)])
+            found = await self.ensure_connected().fetch_release(self._release_due or datetime.now(UTC))
+        except PartialBackfill as e:
+            found, retry = e.found, e.wait + 5
+        except Exception as e:
+            log.warning("release look-back failed: %s: %s", type(e).__name__, e)
+            retry = BACKFILL_RETRY
+        try:
+            if found:
+                await self.db.write(self.store.watch_store, found, release=True)
+        except Exception as e:
+            log.warning("release messages not stored: %s", type(e).__name__)
+            retry = BACKFILL_RETRY
+        if retry is None:
+            self._release_due = None
+        if self.state == "connected":
+            self._set_state("connected", None if retry is None else "backfill_partial")
+        return None if retry is None else time.monotonic() + retry
+
+    async def on_group(self, m: StoredMessage, title: str, *, edit: bool = False, tagged: bool = False) -> None:
+        """A live group message (new or edited) for Lắng nghe: kept when someone of its tabs wrote it, it replies in a
+        thread whose question one of them asked (anyone but the author of what it replies to; `answer_of`: that
+        question), it announces a release (any group), or it is kept already (an edit). A new release message notifies
+        like a tag, unless it is a tag (`tagged`: that banner is shown already)."""
+        reply = m.reply_to_id if m.reply_to_id != m.topic_id else None  # in a forum topic: the topic, not a reply
+        try:
+            async with self._watch_lock:
+                mine = (m.sender_id or "") in self.watching
+                parent = reply and await self.db.read(self.store.answer_parent, m.chat_id, reply)
+                answer_of = parent[1] if parent and parent[0] != m.sender_id else None
+                release = is_release(m.text)
+                known = await self.db.read(self.store.is_watched, m.chat_id, m.message_id)
+                if not (mine or answer_of or release or (edit and known)):
+                    return
+                await self.db.write(self.store.watch_store, [(title, m)], answer_of=answer_of, release=release)
         except Exception as e:
             log.warning("Lắng nghe message not stored (chat %s, message %s): %s", m.chat_id, m.message_id,
                         type(e).__name__)  # fmt: skip
+            return
+        if release and not known and not tagged and self.notify:
+            body = m.text if NOTIFY_PREVIEW else "Mở dashboard để xem nội dung"
+            self._spawn(notify_mac(f"Release · {title}", m.sender_name or "", body))
 
     async def on_my_reply(self, m: StoredMessage) -> None:
         """Our own reply (from any device) to a kept tag: keep it and mark the tag handled."""

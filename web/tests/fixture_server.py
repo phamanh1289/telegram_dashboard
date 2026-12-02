@@ -353,6 +353,17 @@ async def message(request: Request):
     return {"ok": True}
 
 
+@ctl.post("/group")
+async def group(request: Request):
+    """A live group message for Lắng nghe (bridge.on_group): `reply_to` answers a kept message; release words go to
+    tab Release."""
+    b = await request.json()
+    m = msg(b["chat"], b["id"], b["text"], sender=b.get("sender", "7"))
+    m.date, m.reply_to_id = datetime.now(UTC), b.get("reply_to")
+    await app.state.bridge.on_group(m, TITLES[b["chat"]])
+    return {"ok": True}
+
+
 @ctl.post("/delete")
 async def delete(request: Request):
     b = await request.json()

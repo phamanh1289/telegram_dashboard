@@ -239,10 +239,15 @@ def build_router(
     async def watch(
         request: Request, since: datetime | None = None, until: datetime | None = None
     ) -> list[WatchItem]:
-        """Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), newest first."""
+        """Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), the answers to them
+        and the release messages of every group, newest first."""
         s = S(request)
         rows = await s.db.read(s.store.list_watched, since, until)
-        return [WatchItem(chat_title=t, message=to_dto(m), seen=seen, edited=ed) for t, m, seen, ed in rows]
+        return [
+            WatchItem(chat_title=t, message=to_dto(m), seen=seen, edited=ed, answer_of=None if a is None else str(a),
+                      release=rel)
+            for t, m, seen, ed, a, rel in rows
+        ]  # fmt: skip
 
 
     @router.post("/api/watch/tabs", status_code=204)

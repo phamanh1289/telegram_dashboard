@@ -12,6 +12,7 @@ from .. import ai
 from ..errors import ApiError
 from ..models import FileInfo, GroupInfo, LinkSpan, Member, SentMessage, StoredMessage, TelegramCodeSent, utf16_len
 from .bridge import LoginRequired, PartialBackfill, SendRejected, TelegramBridge, split_format
+from .release import is_release, search_release
 
 log = logging.getLogger("telegram_dashboard.telegram")
 
@@ -162,10 +163,19 @@ class TelethonTransport:
                 # Editing an old reply only updates it: it never re-closes a tag the user reopened.
                 await (b.on_message(m) if edit else b.on_my_reply(m))
             return
-        if msg.sender_id is not None and str(msg.sender_id) in b.watching:  # Lắng nghe: all of it, tag or not
-            chat = await event.get_chat()
-            await b.on_watch(await self._convert(msg), getattr(chat, "title", None) or chat_id)
-        if tags_me(msg, b.me):
+        tagged = tags_me(msg, b.me)
+        try:  # Lắng nghe (bridge.on_group decides): cheap checks first, so ordinary chatter is not converted
+            reply, topic = _reply_fields(msg.reply_to)
+            reply = None if reply == topic else reply  # a forum topic's own messages point at its root
+            if msg.action is None and ((msg.sender_id is not None and str(msg.sender_id) in b.watching)
+                    or is_release(msg.message) or (reply and await b.db.read(b.store.is_watched, chat_id, reply))
+                    or (edit and await b.db.read(b.store.is_watched, chat_id, msg.id))):  # fmt: skip
+                chat = await event.get_chat()
+                title = getattr(chat, "title", None) or chat_id
+                await b.on_group(await self._convert(msg), title, edit=edit, tagged=tagged)
+        except Exception as e:  # never in the way of the tags below
+            log.warning("Lắng nghe check failed (chat %s, message %s): %s", chat_id, msg.id, type(e).__name__)
+        if tagged:
             chat = await event.get_chat()
             title = getattr(chat, "title", None) or chat_id
             kind = "supergroup" if event.is_channel else "group"
@@ -329,6 +339,9 @@ class TelethonTransport:
             log.warning("Lắng nghe look-back cut short by a %ss flood wait", e.seconds)
             raise PartialBackfill(out, e.seconds) from e
         return out
+
+    async def fetch_release(self, cutoff: datetime) -> list[tuple[str, StoredMessage]]:
+        return await search_release(self.client, self._convert, cutoff)
 
     async def _dialog_from(self, d, cutoff: datetime, senders: frozenset[str]) -> list[tuple[str, StoredMessage]]:
         """What `senders` wrote in this group since `cutoff` (one search each)."""

@@ -388,8 +388,15 @@ def _watched(c):
   seen INTEGER NOT NULL DEFAULT 0,
   edited INTEGER NOT NULL DEFAULT 0,   -- edited after it was first kept
   deleted INTEGER NOT NULL DEFAULT 0,
+  answer_of INTEGER,                   -- the kept message (same chat) it answers, someone else's
+  release INTEGER NOT NULL DEFAULT 0,  -- announces a release / go-live (telegram/release.py)
   PRIMARY KEY (chat_id, message_id))""")
     c.execute("CREATE INDEX IF NOT EXISTS watched_date ON watched(date)")
+
+
+def _watched_kinds(c):
+    """Lắng nghe keeps the answers to its people's messages (anyone's) and release messages (any group)."""
+    _add_cols(c, "watched", {"answer_of": "INTEGER", "release": "INTEGER NOT NULL DEFAULT 0"})
 
 
 MIGRATIONS = [
@@ -397,5 +404,5 @@ MIGRATIONS = [
     _handled_by, _outbox_quote, _priority, _deep_anchor, _task_git_base, _task_ref_qa, _snooze_on,
     _task_ref_ask, _rule_extra, _flag_indexes, _text_fold, _flow_jobs, _docs,
     _doc_parts_by_doc, _doc_parent, _doc_revs, _doc_ai, _doc_added, _message_file, _doc_ordinal,
-    _messages_date, _message_fts, _watched,
+    _messages_date, _message_fts, _watched, _watched_kinds,
 ]  # fmt: skip

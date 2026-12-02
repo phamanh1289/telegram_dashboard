@@ -116,6 +116,7 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
   const spent = turns.reduce((n, e) => n + (e.cost ?? 0), 0);
   const cut = !running && last?.kind === "result" && !!last.error; // stopped / restarted / failed: offer to go on
   const queued = !running ? null : q.data ? q.data.queued : t.queued; // the log's poll (1.5s) first: the list polls every 10s
+  const answers = running ? (q.data?.answers ?? []) : []; // Vòng BE's next turn, unless Stop
   // Starting: the page opens on the id while the first turn's tickets / links / docs are read and the CLI spawned (no
   // log line yet): the start scene, then the usual thinking / steps once the turn is logged.
   const prep = useAiWait(running && !queued && !items?.length);
@@ -148,6 +149,12 @@ function ChatPanel({ t, head }: { t: Task; head: ReactNode }) {
           <li><AiThinking lines={[queuedText(queued), tt("Mỗi dự án chỉ một phiên sửa code cùng lúc, để không ghi đè file của nhau"), tt("Tự chạy khi tới lượt, không cần gửi lại")]} /></li>
         ) : running && blocks.at(-1)?.kind !== "tools" && (
           <li><AiThinking /></li>
+        )}
+        {answers.length > 0 && (
+          <li role="status" className="flex items-center gap-1.5 px-1 text-xs text-ink-3 animate-in fade-in-0 duration-(--dur-short)">
+            <MessageSquare className="size-3.5 shrink-0" aria-hidden />
+            {tt("Câu trả lời mới của {who} đang chờ: Vòng BE tự chạy tiếp khi lượt này xong (bấm Dừng thì không chạy)", { who: answers.join(", ") })}
+          </li>
         )}
       </ul>
     </Feed>

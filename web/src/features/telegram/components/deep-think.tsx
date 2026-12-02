@@ -31,6 +31,8 @@ type Target = { m: Message; q?: string; edit?: boolean }; // edit: Q&A's Đã ch
 let target: Target | null = null;
 const subs = new Set<() => void>();
 const open = (t: Target | null) => { target = t; subs.forEach((f) => f()); };
+/** Open Đối chiếu on a message (`q`: the question's id when known; else its tin gốc / the message before is picked). */
+export const openDeep = (t: { m: Message; q?: string }) => open(t);
 const useTarget = () => useSyncExternalStore((f) => (subs.add(f), () => subs.delete(f)), () => target, () => target);
 
 /** The newest Đối chiếu BE session on this message, if any. */
@@ -41,7 +43,7 @@ const HINT: Key = "AI đọc câu hỏi và câu trả lời của BE, rồi soi
 const HINT_EDIT: Key = "AI đọc câu hỏi và câu trả lời BE đã chốt, soi code dự án rồi sửa luôn chỗ lệch / chưa làm và chạy build/test.";
 
 /** Row button: check this message (BE's answer) against the code. Any message: a reply's question is picked for you. */
-export function DeepPick({ m, className }: { m: Message; className?: string }) {
+export function DeepPick({ m, q, className }: { m: Message; q?: string; className?: string }) {
   const tt = useT();
   const done = !!useDeepTask(m);
   const code = usesCode(useRole()); // QA / PO have no code folder: a past check still shows as DeepBadge
@@ -50,7 +52,7 @@ export function DeepPick({ m, className }: { m: Message; className?: string }) {
   return (
     <Hint side="bottom" title={label} text={tt(HINT)}>
       <Button type="button" size="icon-xs" variant="ghost" className={cn(done && "text-ok", className)} aria-label={label}
-        onClick={(e) => { e.stopPropagation(); open({ m }); }}>
+        onClick={(e) => { e.stopPropagation(); open({ m, q }); }}>
         <BrainCircuit />
       </Button>
     </Hint>

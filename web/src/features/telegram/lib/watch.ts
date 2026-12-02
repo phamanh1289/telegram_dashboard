@@ -52,17 +52,28 @@ export function useWatchRows(range: string, codes: ReadonlyMap<string, string>) 
       tags.delete(msgKey(i.message));
       return p ? { ...i, message: p.message, seen: false, tag: true } : { ...i, tag: false };
     });
-    for (const p of tags.values()) out.push({ chat_title: p.chat_title, message: p.message, seen: false, edited: false, tag: true });
+    for (const p of tags.values()) out.push({ chat_title: p.chat_title, message: p.message, seen: false, edited: false, answer_of: null, release: false, tag: true });
     return out.filter((i) => !inQaPage(codes, i.message)).sort((a, b) => Date.parse(b.message.date) - Date.parse(a.message.date));
   }, [q.data, pending, po, codes]);
   return { q, rows };
 }
 
-/** Unread messages in the day range (the sidebar badge). */
+/** Unread messages in the day range (the sidebar badge): what the page's tabs show (Release, each tab's cards), each
+ *  message once. */
 export function useWatchUnread(range: string, codes: ReadonlyMap<string, string>) {
   const { rows } = useWatchRows(range, codes);
-  return useMemo(() => rows.filter((i) => !i.seen).length, [rows]);
+  const tabs = useWatchTabs().data;
+  return useMemo(() => {
+    const unread = new Set(releaseRows(rows).filter((r) => !r.seen).map((r) => msgKey(r.message)));
+    for (const tab of tabs ?? []) {
+      for (const c of clustersOf(rows, tab.senders)) for (const r of [c.head, ...c.answers]) if (!r.seen) unread.add(msgKey(r.message));
+    }
+    return unread.size;
+  }, [rows, tabs]);
 }
+
+/** A reply to a message (not a forum topic's own message, which points at the topic's root). */
+export const isReply = (m: Message) => !!m.reply_to_id && m.reply_to_id !== m.topic_id;
 
 /** Mark read / unread; the rows move at once and come back on a failure (the toast says why). */
 export function useSeen() {
@@ -78,4 +89,44 @@ export function useSeen() {
     onError: (e) => toast({ text: errorText(e, {}, t("Không lưu được trạng thái đọc, thử lại")) }),
     onSettled: () => qc.invalidateQueries({ queryKey: ["watch"] }),
   });
+}
+
+/** The fixed first tab of Lắng nghe: release / go-live messages of every group (not a tab of people). */
+export const RELEASE_TAB = "__release__";
+
+export const releaseRows = (rows: WatchRow[]) => rows.filter((r) => r.release);
+
+/** A message of a tab's people and the answers to it (anyone's, oldest first). `last`: ms of its newest message (the
+ *  card moves up with a new answer); `seen`: every message of it is read. */
+export type WatchCluster = { head: WatchRow; answers: WatchRow[]; last: number; seen: boolean };
+
+/** One tab's cards: its people's messages, each with the answers in its thread (`answer_of`: the thread's question); an
+ *  answer by someone of the same tab sits only under the question, one by someone of another tab is also a card of its
+ *  own there. An answer whose question is not here (left to Q&A, another tab) shows nowhere in this tab. */
+export function clustersOf(rows: WatchRow[], senders: ReadonlySet<string>): WatchCluster[] {
+  const inTab = (r: WatchRow) => senders.has(r.message.sender_id ?? "");
+  const all = new Map(rows.map((r) => [msgKey(r.message), r]));
+  const parent = (r: WatchRow) => (r.answer_of ? all.get(msgKey({ chat_id: r.message.chat_id, message_id: r.answer_of })) : undefined);
+  const root = (r: WatchRow) => { // the first question of the thread
+    let top = r;
+    for (let up = parent(r), hops = 0; up && hops < 20; up = parent(up), hops++) top = up;
+    return top;
+  };
+  const out = new Map<string, WatchCluster>();
+  for (const r of rows) {
+    const top = root(r);
+    if (inTab(r) && (top === r || !inTab(top))) out.set(msgKey(r.message), { head: r, answers: [], last: 0, seen: true });
+  }
+  for (const r of rows) {
+    const top = root(r);
+    const c = top !== r && inTab(top) ? out.get(msgKey(top.message)) : undefined;
+    if (c) c.answers.push(r);
+  }
+  for (const c of out.values()) {
+    c.answers.sort((a, b) => Date.parse(a.message.date) - Date.parse(b.message.date));
+    const every = [c.head, ...c.answers];
+    c.last = Math.max(...every.map((r) => Date.parse(r.message.date)));
+    c.seen = every.every((r) => r.seen);
+  }
+  return [...out.values()];
 }

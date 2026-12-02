@@ -417,6 +417,8 @@ class WatchItem(BaseModel):  # tab Lắng nghe: a message of someone a tab of Se
     message: MessageDTO  # deleted: they deleted it after it was kept
     seen: bool
     edited: bool  # edited after it was first kept (unread again)
+    answer_of: str | None = None  # it answers this kept message (same chat): shown under it
+    release: bool = False  # announces a release / go-live: tab Release
 
 
 class WatchPerson(BaseModel):

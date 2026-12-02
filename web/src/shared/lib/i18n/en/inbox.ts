@@ -310,6 +310,7 @@ export default {
   "Mở phiên đó": "Open that session",
   "Mỗi dự án chỉ một phiên sửa code cùng lúc, để không ghi đè file của nhau": "One session edits a project's code at a time, so none overwrites another's files",
   "Tự chạy khi tới lượt, không cần gửi lại": "Runs by itself when its turn comes, no need to send again",
+  "Câu trả lời mới của {who} đang chờ: Vòng BE tự chạy tiếp khi lượt này xong (bấm Dừng thì không chạy)": "New answer from {who} waiting: BE automation runs it once this turn ends (Stop keeps it from running)",
   "Rời hàng chờ: bỏ lượt sửa code đang chờ (giữ hội thoại)": "Leave the line: drop the waiting code-editing turn (keeps the conversation)",
   "Một phiên khác đang sửa code trong dự án này: đợi phiên đó xong rồi mở PR, kẻo PR mang theo file đang sửa dở.": "Another session is editing code in this project: wait for it to finish before opening the PR, or the PR carries its half-edited files.",
   "Mở Giao AI Agent một lần để chọn dự án trước": "Open Assign AI Agent once to pick a project first",

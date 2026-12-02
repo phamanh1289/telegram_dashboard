@@ -22,7 +22,10 @@ import { MessageWaitMenu } from "@/features/telegram/components/briefing/waits";
 import { useLinger } from "@/shared/hooks/use-linger";
 
 /** Xong leaves no reaction on Telegram by default (Shift+click / the ⋯ menu adds one): only the PO/PM page provides it,
- *  where most tags need none. Every other list keeps Xong with a reaction. */
+ *  where most tags need none. Every other list keeps Xong with a reaction. There Xong is its icon alone (no label
+ *  unrolling, so the edge never changes size under the pointer) and the strip as a whole is data-row-controls (a click
+ *  between its buttons does not open the reply: MessageItem's rowOpen). Its copies (not tags) put their own controls at the
+ *  edge instead (`edge`: ✓ Đánh dấu đã đọc, Đối chiếu). */
 export const QuietDone = createContext(false);
 
 /** Thin rule between action groups in the hover strip. */
@@ -32,7 +35,7 @@ const Sep = () => <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-rule-2"
  *  edge and the rest tuck behind it until the row is hovered or selected (globals.css; always shown per Settings and on
  *  touch screens); always in the tab order. Groups: Xong | Hoãn, Ngữ cảnh | AI | ⋯ (rarer actions, spelled out with
  *  their keys). Replying is a click on the row (or Enter / r). Negative margin so the 30px targets don't make the line taller. */
-export function RowActions({ m, tag, liveSnooze, liveWait, showContext, onToggleContext }: { m: Message; tag: boolean; liveSnooze: boolean; liveWait: boolean; showContext: boolean; onToggleContext: () => void }) {
+export function RowActions({ m, edge, tag, liveSnooze, liveWait, showContext, onToggleContext }: { m: Message; edge?: React.ReactNode; tag: boolean; liveSnooze: boolean; liveWait: boolean; showContext: boolean; onToggleContext: () => void }) {
   const t = useT();
   const { done, pinned, mark, togglePin } = useTagMark(m);
   const quiet = use(QuietDone);
@@ -43,19 +46,19 @@ export function RowActions({ m, tag, liveSnooze, liveWait, showContext, onToggle
   const answers = !m.outgoing || (tag && !!yt); // the ⋯ menu's "answer it" group shows
   const deep = <DeepPick m={m} className="hover:bg-hl-wash hover:text-hl-2" />;
   return (
-    <div role="toolbar" aria-label={t("Thao tác tin #{id}", { id: m.message_id })} className="row-actions flex flex-row-reverse items-center gap-0.5 -my-1.5">
+    <div role="toolbar" aria-label={t("Thao tác tin #{id}", { id: m.message_id })} data-row-controls={quiet || !!edge || undefined} className="row-actions flex flex-row-reverse items-center gap-0.5 -my-1.5">
       {/* The edge button stays out; the rest sit in .row-more, which folds to nothing until the strip opens (globals.css). */}
       {tag ? (
           <Hint side="bottom" title={done ? t("Mở lại (x)") : t("Xong (x)")}
             text={done ? t("Đánh dấu chưa xử lý.") : quiet ? t("Không cần trả lời / đã xử lý nơi khác; không thả reaction trên Telegram. Muốn thả reaction: Shift+bấm hoặc menu ⋯.")
               : t("Không cần trả lời / đã xử lý nơi khác; thả reaction trên Telegram. Không thả reaction: Shift+bấm (Shift+x) hoặc menu ⋯.")}>
-            <Button type="button" size="xs" variant="ghost" aria-busy={mark.isPending} disabled={mark.isPending} aria-label={done ? t("Mở lại") : t("Xong")}
+            <Button type="button" size={quiet ? "icon-xs" : "xs"} variant="ghost" aria-busy={mark.isPending} disabled={mark.isPending} aria-label={done ? t("Mở lại") : t("Xong")}
               className={cn("font-medium", !done && "text-ok hover:bg-ok-wash hover:text-ok")}
               onClick={(e) => mark.mutate({ handled: !done, react: quiet === e.shiftKey })}>
-              {done ? <RotateCcw /> : <CheckCheck />}<span className="row-label">{done ? t("Mở lại") : t("Xong")}</span>
+              {done ? <RotateCcw /> : <CheckCheck />}{!quiet && <span className="row-label">{done ? t("Mở lại") : t("Xong")}</span>}
             </Button>
           </Hint>
-      ) : deep}
+      ) : edge ?? deep}
       <div className="row-more"><div className="flex flex-row-reverse items-center gap-0.5">
       {tag && (
         <>
