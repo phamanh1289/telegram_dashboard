@@ -275,7 +275,7 @@
     "tab": "telegram",
     "area": "Dòng tin › tin gốc",
     "title": "Tới tin gốc được trả lời",
-    "what": "Với tin trả lời một tin khác, nút \"tin gốc\" ghi kèm @username người viết tin gốc (không có username thì tên) để biết ngay đang trả lời ai; rê chuột vào hiện thẻ xem nhanh tin gốc (người gửi, giờ, nội dung). Bấm để cuộn tới tin gốc và làm nó sáng lên. Tin gốc không có trong danh sách (vd. tab Lắng nghe, Việc cần xử lý chỉ giữ tin tag bạn) thì hiện ngay dưới tin, đọc trực tiếp từ Telegram như \"Tin gốc\" của Đối chiếu BE; bấm lần nữa để thu gọn.",
+    "what": "Với tin trả lời một tin khác, nút \"tin gốc\" ghi kèm @username người viết tin gốc (không có username thì tên) để biết ngay đang trả lời ai; rê chuột vào hiện thẻ xem nhanh tin gốc (người gửi, giờ, nội dung). Bấm để cuộn tới tin gốc và làm nó sáng lên. Tin gốc không có trong danh sách (vd. tab Lắng nghe, Việc cần xử lý chỉ giữ tin tag bạn) thì hiện dạng trích dẫn ngay trên nội dung tin, đọc trực tiếp từ Telegram như \"Tin gốc\" của Đối chiếu BE; bấm lần nữa để thu gọn.",
     "how": [
       {
         "t": "Bấm \"Việc cần xử lý\" ở thanh bên để có danh sách tin",

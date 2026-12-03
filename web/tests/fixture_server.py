@@ -355,8 +355,7 @@ async def message(request: Request):
 
 @ctl.post("/group")
 async def group(request: Request):
-    """A live group message for Lắng nghe (bridge.on_group): `reply_to` answers a kept message; release words go to
-    tab Release."""
+    """A live group message for Lắng nghe (bridge.on_group): `reply_to` answers a kept message."""
     b = await request.json()
     m = msg(b["chat"], b["id"], b["text"], sender=b.get("sender", "7"))
     m.date, m.reply_to_id = datetime.now(UTC), b.get("reply_to")

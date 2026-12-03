@@ -1,9 +1,7 @@
-"""Tab Lắng nghe: every message of the people its tabs list (rules `watch`, tab in `extra`), with what you read."""
+"""Tab Lắng nghe: every message of the people it listens to (rules `watch`), with what you read."""
 
-import json
 from datetime import datetime
 
-from ..errors import ApiError
 from ..models import StoredMessage
 from .common import _ts
 from .tasks import _rule
@@ -16,29 +14,6 @@ class Watched:
 
     def _watch_rules(self, c) -> list[dict]:
         return [_rule(r) for r in c.execute("SELECT * FROM rules WHERE kind='watch'")]
-
-    def watch_tab_add(self, name: str, people: list[tuple[str, str]]) -> set[str]:
-        """A Lắng nghe tab: one watch rule per (sender id, name), all or none; someone in another tab moves here.
-        409 when a tab has that name. Returns the ids nobody listened to yet (their past is to be read)."""
-        name = name.strip()
-        with self._conn(write=True) as c:
-            rules = self._watch_rules(c)
-            if any(r["group"].casefold() == name.casefold() for r in rules):
-                raise ApiError(409, "watch_tab_exists")
-            extra = json.dumps({"group": name}, ensure_ascii=False)
-            c.executemany(
-                "INSERT INTO rules (kind,value,label,extra) VALUES ('watch',?,?,?) "
-                "ON CONFLICT(kind,value) DO UPDATE SET label=excluded.label, extra=excluded.extra",
-                [(uid, label, extra) for uid, label in people],
-            )
-        return {uid for uid, _ in people} - {r["value"] for r in rules}
-
-    def watch_tab_remove(self, name: str) -> int:
-        """Remove a tab: its rules go in one go (what its people wrote stays kept, for a re-add)."""
-        with self._conn(write=True) as c:
-            ids = [(r["id"],) for r in self._watch_rules(c) if r["group"] == name]
-            c.executemany("DELETE FROM rules WHERE id=?", ids)
-        return len(ids)
 
     def is_watched(self, chat_id: str, message_id: int) -> bool:
         with self._conn() as c:
@@ -57,32 +32,28 @@ class Watched:
             ).fetchone()
         return (r[0], r[1]) if r else None
 
-    def watch_store(
-        self, found: list[tuple[str, StoredMessage]], *, answer_of: int | None = None, release: bool = False
-    ) -> int:
+    def watch_store(self, found: list[tuple[str, StoredMessage]], *, answer_of: int | None = None) -> int:
         """Keep (chat title, message) pairs. A new one is unread; a newer edit with other text replaces the kept copy
         and is unread again (marked edited). A refetched same version changes nothing. Returns how many changed.
-        `answer_of` / `release` mark every message given (an answer in the thread of that kept question / a release
-        message); a
-        kept one gains them, never loses them."""
+        `answer_of` marks every message given as an answer in the thread of that kept question; a kept one gains it,
+        never loses it."""
         n = 0
         with self._conn(write=True) as c:
             for title, m in found:
                 row = c.execute("SELECT edit_date, data, deleted FROM watched WHERE chat_id=? AND message_id=?",
                                 (m.chat_id, m.message_id)).fetchone()  # fmt: skip
                 data = m.model_dump_json(include=set(StoredMessage.model_fields) - {"sender_username"})
-                if row is not None and (answer_of or release):  # gains a mark: the page is told (watch_rev)
+                if row is not None and answer_of:  # gains a mark: the page is told (watch_rev)
                     n += c.execute(
-                        "UPDATE watched SET answer_of=COALESCE(answer_of, ?1), release=MAX(release, ?2) "
-                        "WHERE chat_id=?3 AND message_id=?4 AND (answer_of IS NULL AND ?1 IS NOT NULL OR release < ?2)",
-                        (answer_of, int(release), m.chat_id, m.message_id),
+                        "UPDATE watched SET answer_of=? WHERE chat_id=? AND message_id=? AND answer_of IS NULL",
+                        (answer_of, m.chat_id, m.message_id),
                     ).rowcount
                 if row is None:
                     c.execute(
-                        "INSERT INTO watched (chat_id,message_id,chat_title,sender_id,date,edit_date,data,answer_of,"
-                        "release) VALUES (?,?,?,?,?,?,?,?,?)",
+                        "INSERT INTO watched (chat_id,message_id,chat_title,sender_id,date,edit_date,data,answer_of) "
+                        "VALUES (?,?,?,?,?,?,?,?)",
                         (m.chat_id, m.message_id, title, m.sender_id or "", _ts(m.date), _ts(m.edit_date), data,
-                         answer_of, int(release)),
+                         answer_of),
                     )  # fmt: skip
                 elif not row["deleted"] and (_ts(m.edit_date) or 0) > (row["edit_date"] or 0):
                     if StoredMessage.model_validate_json(row["data"]).text == m.text:
@@ -99,42 +70,44 @@ class Watched:
         return n
 
     def watch_deleted(self, chat_id: str | None, ids: list[int]) -> int:
-        """They deleted it: kept (that is a change to read), unread again. chat_id None: a basic group's deletion
-        (message ids are unique per account there)."""
+        """They deleted it: kept but off the page. chat_id None: a basic group's deletion (message ids are unique per
+        account there, not across supergroups: those are left alone, like apply_deletion)."""
         with self._conn(write=True) as c:
             return sum(
-                c.execute("UPDATE watched SET deleted=1, seen=0 WHERE message_id=? AND deleted=0 "
-                          "AND (?2 IS NULL OR chat_id=?2)", (i, chat_id)).rowcount  # fmt: skip
+                c.execute("UPDATE watched SET deleted=1 WHERE message_id=? AND deleted=0 AND "
+                          "(?2 IS NULL AND chat_id NOT LIKE '-100%' OR chat_id=?2)", (i, chat_id)).rowcount  # fmt: skip
                 for i in ids
             )
 
     def list_watched(
         self, since: datetime | None = None, until: datetime | None = None, limit: int = 300
-    ) -> list[tuple[str, StoredMessage, bool, bool, int | None, bool]]:
-        """(chat title, message, seen, edited, answer_of, release), newest first: what the people still listed wrote,
-        the answers to it, and the release messages; at most `limit` per sender, so a chatty tab never pushes another
-        tab's messages out. A question answered in the range comes too, however old (no answer without its question)."""
+    ) -> list[tuple[str, StoredMessage, bool, bool, int | None]]:
+        """(chat title, message, seen, edited, answer_of), newest first: what the people still listed wrote and the
+        answers to it, neither deleted nor a tag of yours marked done; at most `limit` per sender, so a chatty person
+        never pushes another's messages out. A question answered in the range comes too, however old (no answer
+        without its question)."""
         listed = "SELECT value FROM rules WHERE kind='watch'"
+        # gone from the page: deleted on Telegram, or a tag of yours marked done (Xong / answered)
+        kept = ("w.deleted=0 AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.chat_id=w.chat_id "
+                "AND m.message_id=w.message_id AND m.handled=1)")
         # answer_of is the thread's question (bridge.on_group): one level, however long the back-and-forth
         asked = (f"SELECT 1 FROM watched q WHERE q.chat_id=w.chat_id AND q.message_id=w.answer_of "
                  f"AND q.sender_id IN ({listed})")  # fmt: skip
         with self._conn() as c:
             rows = c.execute(
                 "SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY sender_id ORDER BY date DESC) AS k "
-                f"FROM watched w WHERE (sender_id IN ({listed}) OR release=1 OR EXISTS ({asked})) "
+                f"FROM watched w WHERE {kept} AND (sender_id IN ({listed}) OR EXISTS ({asked})) "
                 "AND (?1 IS NULL OR date>=?1) AND (?2 IS NULL OR date<?2)) WHERE k<=?3 ORDER BY date DESC",
                 (_ts(since), _ts(until), limit),
             ).fetchall()
             have = {(r["chat_id"], r["message_id"]) for r in rows}
             want = {(r["chat_id"], r["answer_of"]) for r in rows if r["answer_of"] is not None} - have
-            one = "SELECT * FROM watched WHERE chat_id=? AND message_id=?"
+            one = f"SELECT * FROM watched w WHERE {kept} AND chat_id=? AND message_id=?"
             rows += [r for key in want for r in c.execute(one, key)]
         out = []
         for r in sorted(rows, key=lambda r: r["date"], reverse=True):
             m = StoredMessage.model_validate_json(r["data"])
-            if r["deleted"]:
-                m = m.model_copy(update={"deleted": True})
-            out.append((r["chat_title"], m, bool(r["seen"]), bool(r["edited"]), r["answer_of"], bool(r["release"])))
+            out.append((r["chat_title"], m, bool(r["seen"]), bool(r["edited"]), r["answer_of"]))
         return out
 
     def watch_seen(self, refs: list[tuple[str, int]], seen: bool) -> None:

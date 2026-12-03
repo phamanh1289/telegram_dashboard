@@ -389,13 +389,13 @@ def _watched(c):
   edited INTEGER NOT NULL DEFAULT 0,   -- edited after it was first kept
   deleted INTEGER NOT NULL DEFAULT 0,
   answer_of INTEGER,                   -- the kept message (same chat) it answers, someone else's
-  release INTEGER NOT NULL DEFAULT 0,  -- announces a release / go-live (telegram/release.py)
+  release INTEGER NOT NULL DEFAULT 0,  -- unused: Lắng nghe › Release was removed (old rows stay, never listed)
   PRIMARY KEY (chat_id, message_id))""")
     c.execute("CREATE INDEX IF NOT EXISTS watched_date ON watched(date)")
 
 
 def _watched_kinds(c):
-    """Lắng nghe keeps the answers to its people's messages (anyone's) and release messages (any group)."""
+    """Lắng nghe keeps the answers to its people's messages (anyone's); `release` is no longer used."""
     _add_cols(c, "watched", {"answer_of": "INTEGER", "release": "INTEGER NOT NULL DEFAULT 0"})
 
 

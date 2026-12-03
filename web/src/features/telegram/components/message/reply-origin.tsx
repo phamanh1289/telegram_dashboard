@@ -58,9 +58,9 @@ export function OriginQuote({ m }: { m: Message }) {
     <div className="grid gap-0.5 text-sm">
       <span className="flex min-w-0 items-baseline gap-x-2 text-xs">
         <b className="truncate font-bold" style={{ color: nameColor(name) }}>{name}</b>
-        <span className="ml-auto shrink-0 font-mono text-ink-3 tabular-nums">{timeLabel(o.date)} · #{o.message_id}</span>
+        <time dateTime={o.date} className="shrink-0 font-mono text-ink-3 tabular-nums">{timeLabel(o.date)}</time>
       </span>
-      <span className="line-clamp-6 whitespace-pre-line break-words text-ink">
+      <span className="line-clamp-4 whitespace-pre-line break-words text-ink-2">
         {o.text || (o.media_kind ? t("[{kind}, chưa tải]", { kind: t(MEDIA[o.media_kind] ?? "Tệp đính kèm") }) : "")}
       </span>
     </div>

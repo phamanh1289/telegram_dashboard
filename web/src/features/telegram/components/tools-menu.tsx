@@ -24,7 +24,7 @@ const KINDS: { kind: Rule["kind"]; label: Key; desc: Key; icon: LucideIcon; wash
   { kind: "priority", label: "Luôn ưu tiên", desc: "Tag của họ lên đầu Việc cần xử lý, quá hạn ở nửa ngưỡng.", icon: Star, wash: "bg-ok-wash", ink: "text-ok" },
   { kind: "relay", label: "Tự chuyển vào phiên", desc: "Trả lời của họ cho câu hỏi phiên AI Agent đã gửi tự chạy tiếp trong phiên đó.", icon: Forward, wash: "bg-info-wash", ink: "text-info" },
   { kind: "agent", label: "Tự giao AI Agent", desc: "Mỗi tin mới của họ tự mở một phiên AI Agent chỉ đọc.", icon: Bot, wash: "bg-hl-wash", ink: "text-hl" },
-  { kind: "watch", label: "Lắng nghe", desc: "Mọi tin họ gửi trong nhóm về tab này ở trang Lắng nghe, kể cả không tag bạn.", icon: Ear, wash: "bg-signal-wash", ink: "text-signal-2" },
+  { kind: "watch", label: "Lắng nghe", desc: "Mọi tin họ gửi trong nhóm về trang Lắng nghe, kể cả không tag bạn.", icon: Ear, wash: "bg-signal-wash", ink: "text-signal-2" },
   // who an AI Agent session's ask to BE / PO / QC tags (ai.role_tags): in its prompt, and added on send when missing
   { kind: "tag_be", label: "Bot BE", desc: "Được tag ở đầu câu hỏi phiên AI gửi BE.", icon: AtSign, wash: "bg-info-wash", ink: "text-info" },
   { kind: "tag_po", label: "PO", desc: "Được tag ở đầu câu hỏi phiên AI gửi PO.", icon: AtSign, wash: "bg-info-wash", ink: "text-info" },
@@ -44,9 +44,8 @@ export const ADD_CHIP = "flex h-7 items-center gap-1 rounded-full border border-
 
 /** The rules of the given kinds, one row each (name + what it does on the left, chips on the right; stacked when
  *  narrow): auto-handled senders / keywords, senders that go first or feed AI Agent sessions, who AI asks tag.
- *  Lives in Settings, one card per concern; add / remove pop in place. `group`: only that Lắng nghe tab's watch rules,
- *  named after it (Settings › Lắng nghe shows one per tab). */
-export function RulesSection({ kinds, group }: { kinds: Rule["kind"][]; group?: string }) {
+ *  Lives in Settings, one card per concern (watch: also under the Lắng nghe page's header); add / remove pop in place. */
+export function RulesSection({ kinds }: { kinds: Rule["kind"][] }) {
   const t = useT();
   const qc = useQueryClient();
   const code = usesCode(useRole()); // QA / PO have no rules that run AI Agent sessions
@@ -88,8 +87,8 @@ export function RulesSection({ kinds, group }: { kinds: Rule["kind"][]; group?: 
 
   return <>
     {KINDS.filter((k) => kinds.includes(k.kind)).map(({ kind, label, desc, icon: Icon, wash, ink }) => {
-      const list = rules.data.filter((r) => r.kind === kind && (group === undefined || r.group === group));
-      const title = kind === "watch" && group !== undefined ? group : t(label);
+      const list = rules.data.filter((r) => r.kind === kind);
+      const title = t(label);
       if (!list.length && !code && (kind === "relay" || kind === "agent")) return null;
       const adder = kind !== "relay" && kind !== "agent"; // those need a project: added from a tag's Hoãn menu
       return (
@@ -140,10 +139,9 @@ export function RulesSection({ kinds, group }: { kinds: Rule["kind"][]; group?: 
                 )}
                 {(kind === "priority" || kind === "watch" || isTag(kind)) && (
                   <motion.li key="add" layout="position" className="flex">
-                    {/* watch: someone already in a tab is left out (one person, one tab) */}
-                    <SenderPicker taken={(kind === "watch" ? rules.data.filter((r) => r.kind === "watch") : list).map((r) => r.value)}
-                      label={kind === "priority" ? t("Người gửi luôn ưu tiên") : kind === "watch" ? t("Thêm người vào tab {tab}", { tab: title }) : t("Tag {role} khi AI Agent hỏi", { role: t(label) })}
-                      pick={(m) => api<RuleAdded>("/rules", { method: "POST", json: { kind, value: m.user_id, label: m.name, group } })} />
+                    <SenderPicker taken={list.map((r) => r.value)}
+                      label={kind === "priority" ? t("Người gửi luôn ưu tiên") : kind === "watch" ? t("Thêm người cần lắng nghe") : t("Tag {role} khi AI Agent hỏi", { role: t(label) })}
+                      pick={(m) => api<RuleAdded>("/rules", { method: "POST", json: { kind, value: m.user_id, label: m.name } })} />
                   </motion.li>
                 )}
               </AnimatePresence>

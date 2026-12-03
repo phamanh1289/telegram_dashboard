@@ -1577,34 +1577,12 @@ export interface paths {
         };
         /**
          * Watch
-         * @description Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), the answers to them
-         *     and the release messages of every group, newest first.
+         * @description Tab Lắng nghe: messages of the people listened to and the answers to them, newest first.
          */
         get: operations["watch_api_watch_get"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/watch/tabs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Watch Tab Add
-         * @description Lắng nghe's +: the tab and its people in one write; only the people new to listening are looked up.
-         */
-        post: operations["watch_tab_add_api_watch_tabs_post"];
-        /** Watch Tab Remove */
-        delete: operations["watch_tab_remove_api_watch_tabs_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5340,21 +5318,6 @@ export interface components {
             edited: boolean;
             /** Answer Of */
             answer_of?: string | null;
-            /**
-             * Release
-             * @default false
-             */
-            release: boolean;
-        };
-        /** WatchPerson */
-        WatchPerson: {
-            /** User Id */
-            user_id: string;
-            /**
-             * Name
-             * @default
-             */
-            name: string;
         };
         /** WatchSeenRequest */
         WatchSeenRequest: {
@@ -5362,13 +5325,6 @@ export interface components {
             items: components["schemas"]["MessageRef"][];
             /** Seen */
             seen: boolean;
-        };
-        /** WatchTabRequest */
-        WatchTabRequest: {
-            /** Name */
-            name: string;
-            /** People */
-            people: components["schemas"]["WatchPerson"][];
         };
         /** WeekNumbers */
         WeekNumbers: {
@@ -8350,66 +8306,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WatchItem"][];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    watch_tab_add_api_watch_tabs_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WatchTabRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    watch_tab_remove_api_watch_tabs_delete: {
-        parameters: {
-            query: {
-                name: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {

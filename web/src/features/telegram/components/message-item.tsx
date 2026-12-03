@@ -114,17 +114,18 @@ function MessageRow({
             <RowActions m={m} edge={edge} tag={!m.outgoing && !live} liveSnooze={!!live && !liveReply && !m.outgoing} liveWait={!!live && !liveReply && !m.deleted} showContext={showContext} onToggleContext={() => setShowContext((v) => !v)} />
           </div>
         </div>
-        <RowMedia m={m} />
-        {m.text && <MessageText m={m} dim={quiet || m.outgoing} clamp={clamp} />}
         {/* inside the row: a click on a context line (to read / select it) must not open the reply panel */}
-        {/* Tin gốc not in this list (Việc cần xử lý, PO/PM keep only some messages): read live, as Đối chiếu BE's "Tin gốc" */}
+        {/* Tin gốc not in this list (Việc cần xử lý, PO/PM keep only some messages): read live, as Đối chiếu BE's "Tin gốc";
+            quoted above the text, as Telegram does, so the row reads top to bottom in the order it was said */}
         {m.reply_to_id && (
           <Fold open={quote}>
-            <div onClick={(e) => e.stopPropagation()} className="mt-1.5 cursor-auto rounded-lg border border-rule bg-paper-2/40 p-2.5">
+            <div onClick={(e) => e.stopPropagation()} className="mb-1.5 cursor-auto rounded-md border-l-2 border-hl/60 bg-paper-2/70 py-1.5 pr-2.5 pl-3">
               {quoteOpen ? <OriginQuote m={m} /> : <Evidence chatId={m.chat_id} ids={[m.reply_to_id]} />}
             </div>
           </Fold>
         )}
+        <RowMedia m={m} />
+        {m.text && <MessageText m={m} dim={quiet || m.outgoing} clamp={clamp} />}
         <Fold open={showContext}><div onClick={(e) => e.stopPropagation()}><ContextPanel m={m} reveal={showContext} /></div></Fold>
       </div>
     </li>

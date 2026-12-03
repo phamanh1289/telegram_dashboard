@@ -45,7 +45,6 @@ from ..models import (
     TelegramSignInResult,
     WatchItem,
     WatchSeenRequest,
-    WatchTabRequest,
     WeekStats,
     to_dto,
 )
@@ -239,31 +238,13 @@ def build_router(
     async def watch(
         request: Request, since: datetime | None = None, until: datetime | None = None
     ) -> list[WatchItem]:
-        """Tab Lắng nghe: messages of the people its tabs list (every tab; the page splits them), the answers to them
-        and the release messages of every group, newest first."""
+        """Tab Lắng nghe: messages of the people listened to and the answers to them, newest first."""
         s = S(request)
         rows = await s.db.read(s.store.list_watched, since, until)
         return [
-            WatchItem(chat_title=t, message=to_dto(m), seen=seen, edited=ed, answer_of=None if a is None else str(a),
-                      release=rel)
-            for t, m, seen, ed, a, rel in rows
+            WatchItem(chat_title=t, message=to_dto(m), seen=seen, edited=ed, answer_of=None if a is None else str(a))
+            for t, m, seen, ed, a in rows
         ]  # fmt: skip
-
-
-    @router.post("/api/watch/tabs", status_code=204)
-    async def watch_tab_add(body: WatchTabRequest, request: Request) -> None:
-        """Lắng nghe's +: the tab and its people in one write; only the people new to listening are looked up."""
-        s = S(request)
-        new = await s.db.write(s.store.watch_tab_add, body.name, [(p.user_id, p.name) for p in body.people])
-        await s.bridge.watch_changed(new)
-
-
-    @router.delete("/api/watch/tabs", status_code=204)
-    async def watch_tab_remove(name: Annotated[str, Query(max_length=60)], request: Request) -> None:
-        s = S(request)
-        if not await s.db.write(s.store.watch_tab_remove, name):
-            raise ApiError(404, "watch_tab_not_found")
-        await s.bridge.watch_changed()
 
 
     @router.put("/api/watch/seen", status_code=204)
