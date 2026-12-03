@@ -3,7 +3,7 @@
 import { ArrowLeft, AtSign, CheckCheck, ChevronDown, CornerDownRight, Ear, type LucideIcon, Megaphone, PenLine, Plus, RotateCw, Search } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { use, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { GROUP_NEST, GroupBar } from "@/shared/components/ai/day-groups";
+import { GroupBar } from "@/shared/components/ai/day-groups";
 import { AiFetching, AllDone, useAiWait, useReload } from "@/shared/components/ai/fetching";
 import { DeepBulkAction, openDeep } from "@/features/telegram/components/deep-think";
 import { deepTarget, WatchCard } from "@/features/telegram/components/watch-pairs";
@@ -171,7 +171,7 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
       {/* the loading scene covers the visible box from outside the scroll, so it stays centred however far the list scrolled */}
       <div className="relative flex min-h-0 flex-1 flex-col">
       {(wait || scanning) && <AiFetching kind="watch" cover lines={!wait && scan ? scanLines(scan) : undefined} />}
-      <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto bg-cotton">
+      <div ref={box} className="relative min-h-0 flex-1 overflow-y-auto bg-paper">
         {q.isError && (
           <div role="alert" className="grid justify-items-start gap-2 px-5 py-6 text-sm">
             <p className="text-error">{t("Không tải được danh sách.")}</p>
@@ -199,8 +199,8 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
           {sections.map((s) => s.cards.length > 0 && (
             <section key={s.id} aria-labelledby={`watch-${s.id}`}>
               <GroupBar id={`watch-${s.id}`} icon={<s.icon aria-hidden />} tone={s.tone} late={s.id === "changed"} label={t(s.title)} count={s.cards.length}
-                note={s.note && t(s.note)} className="bg-cotton/85 px-4 @xl:px-5" />
-              <ol className={cn("zebra grid divide-y divide-rule border-b border-rule", GROUP_NEST)}>
+                note={s.note && t(s.note)} className="bg-paper/85 px-4 @xl:px-5" />
+              <ol className="grid gap-2.5 px-4 pt-1 pb-4 @xl:px-5">{/* one card per thread */}
                 {s.cards.map((c) => (
                   <WatchCard key={msgKey(c.head.message)} c={c} now={now} focused={focused} replyTo={replyTo} onReply={onReply} tasks={tasksOf} />
                 ))}

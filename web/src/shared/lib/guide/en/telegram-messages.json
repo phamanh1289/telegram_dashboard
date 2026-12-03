@@ -275,7 +275,7 @@
     "tab": "telegram",
     "area": "Message row › original",
     "title": "Jump to the message being replied to",
-    "what": "For a message that replies to another, the \"original\" button carries the @username of who wrote the original (their name when they have none), so you see at once who it answers; hover it for a quick look at the original (sender, time, text). Click to scroll to the original and highlight it. When the original is not in the list (e.g. the Listening tab, or To do, which keeps only your tags), it shows right below the message, read live from Telegram like Đối chiếu BE's \"Source\"; click again to fold it.",
+    "what": "For a message that replies to another, the \"original\" button carries the @username of who wrote the original (their name when they have none), so you see at once who it answers; hover it for a quick look at the original (sender, time, text). Click to scroll to the original and highlight it. When the original is not in the list (e.g. the Listening tab, or To do, which keeps only your tags), it shows as a quote right above the text, read live from Telegram like Đối chiếu BE's \"Source\"; click again to fold it.",
     "how": [
       {
         "t": "Click \"To do\" in the sidebar to get a message list",
