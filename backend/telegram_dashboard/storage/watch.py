@@ -1,5 +1,6 @@
 """Tab Lắng nghe: every message of the people it listens to (rules `watch`), with what you read."""
 
+import json
 from datetime import datetime
 
 from ..models import StoredMessage
@@ -19,6 +20,17 @@ class Watched:
         with self._conn() as c:
             q = "SELECT 1 FROM watched WHERE chat_id=? AND message_id=?"
             return c.execute(q, (chat_id, message_id)).fetchone() is not None
+
+    def kept_message(self, chat_id: str, message_id: int) -> StoredMessage | None:
+        """A kept tag, else the Lắng nghe copy: the messages whose photo / file the page may open."""
+        if (m := self.get_message(chat_id, message_id)) is not None:
+            return m
+        with self._conn() as c:
+            q = "SELECT data, deleted FROM watched WHERE chat_id=? AND message_id=?"
+            r = c.execute(q, (chat_id, message_id)).fetchone()
+        if r is None:
+            return None
+        return StoredMessage.model_validate_json(r["data"]).model_copy(update={"deleted": bool(r["deleted"])})
 
     def answer_parent(self, chat_id: str, message_id: int) -> tuple[str, int] | None:
         """(its sender, the thread's question) of this kept message when a reply to it is kept as an answer: the
@@ -114,3 +126,20 @@ class Watched:
         with self._conn(write=True) as c:
             c.executemany("UPDATE watched SET seen=? WHERE chat_id=? AND message_id=?",
                           [(int(seen), cid, mid) for cid, mid in refs])  # fmt: skip
+
+    def watch_seen_all(
+        self, since: datetime | None, until: datetime | None, sender: str | None = None, chats: list[str] | None = None
+    ) -> int:
+        """Đọc hết: every unread kept message in [since, until) and the questions answered there, under the page's
+        person (who wrote the card's message: theirs and the answers to them) and group filters. Past the page's
+        per-person cap too, or the ones it hides come back later still unread. Returns how many it marked."""
+        rng = "(?1 IS NULL OR date>=?1) AND (?2 IS NULL OR date<?2)"
+        with self._conn(write=True) as c:
+            return c.execute(
+                f"UPDATE watched AS w SET seen=1 WHERE seen=0 AND deleted=0 "
+                f"AND ({rng} OR (chat_id, message_id) IN (SELECT chat_id, answer_of FROM watched WHERE {rng})) "
+                "AND (?3 IS NULL OR sender_id=?3 OR EXISTS (SELECT 1 FROM watched q WHERE q.chat_id=w.chat_id "
+                "AND q.message_id=w.answer_of AND q.sender_id=?3)) "
+                "AND (?4 IS NULL OR chat_id IN (SELECT value FROM json_each(?4)))",
+                (_ts(since), _ts(until), sender, json.dumps(chats) if chats else None),
+            ).rowcount
