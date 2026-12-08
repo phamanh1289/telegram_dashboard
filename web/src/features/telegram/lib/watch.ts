@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { api, errorText, type Message, type WatchItem } from "@/shared/lib/api";
+import { getPref, isString, onPrefs, readList, setPref } from "@/shared/lib/prefs";
 import { inQaPage, msgKey, pendingQuery, sentQuery, useWatchSenders } from "@/features/telegram/lib/inbox";
 import { t } from "@/shared/lib/i18n";
 import { toast } from "@/shared/lib/notifications";
@@ -42,22 +43,58 @@ export function useWatchRows(range: string, codes: ReadonlyMap<string, string>) 
   return { q, rows };
 }
 
-/** Unread messages in the day range (the sidebar badge): what the page's cards show, each message once. */
+/** Unread messages in the day range (the sidebar badge): what the page's cards show under its person / group filters,
+ *  each message once, so Đọc hết empties it too. */
 export function useWatchUnread(range: string, codes: ReadonlyMap<string, string>) {
   const { rows } = useWatchRows(range, codes);
   const po = useWatchSenders();
-  return useMemo(() => clustersOf(rows, po).reduce((n, c) => n + [c.head, ...c.answers].filter((r) => !r.seen).length, 0), [rows, po]);
+  const f = useWatchFilter();
+  return useMemo(() => pickCards(clustersOf(rows, po), f.person, f.groups).cards
+    .reduce((n, c) => n + [c.head, ...c.answers].filter((r) => !r.seen).length, 0), [rows, po, f.person, f.groups]);
+}
+
+const GROUPS = "watchGroups", PERSON = "watchPerson"; // kept across reloads
+
+/** The page's person and group filters; the sidebar count reads the same ones. */
+export function useWatchFilter() {
+  const person = useSyncExternalStore(onPrefs, () => getPref(PERSON) ?? "", () => "");
+  const raw = useSyncExternalStore(onPrefs, () => getPref(GROUPS), () => null);
+  const groups = useMemo(() => (raw ? readList(GROUPS, [], isString) : []), [raw]);
+  const setPerson = useCallback((id: string) => { setPref(PERSON, id || null); }, []);
+  const setGroups = useCallback((ids: string[]) => { setPref(GROUPS, ids.length ? JSON.stringify(ids) : null); }, []);
+  return { person, groups, setPerson, setGroups };
+}
+
+/** The cards of the person (who wrote the card's message) and groups picked; a pick no card has falls back to all. */
+export function pickCards(cards: WatchCluster[], person: string, groups: string[]) {
+  const p = cards.some((c) => (c.head.message.sender_id ?? "") === person) ? person : "";
+  const g = groups.filter((id) => cards.some((c) => c.head.message.chat_id === id));
+  const shown = cards.filter((c) => (!p || c.head.message.sender_id === p) && (!g.length || g.includes(c.head.message.chat_id)));
+  return { person: p, groups: g, cards: shown };
 }
 
 /** A reply to a message (not a forum topic's own message, which points at the topic's root). */
 export const isReply = (m: Message) => !!m.reply_to_id && m.reply_to_id !== m.topic_id;
 
-/** Mark read / unread; the rows move at once and come back on a failure (the toast says why). */
+/** Đọc hết's reach: the day range (the page's query string) under its person / group filters. */
+export type SeenAll = { range: string; person: string; groups: string[] };
+
+/** Mark read / unread; the rows move at once and come back on a failure (the toast says why). With `all`, the server marks
+ *  every unread one in that reach, also those the page does not list (past its per-person cap), or they come back later. */
 export function useSeen() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ ms, seen }: { ms: Message[]; seen: boolean }) =>
-      api<void>("/watch/seen", { method: "PUT", json: { items: ms.map((m) => ({ chat_id: m.chat_id, message_id: m.message_id })), seen } }),
+    mutationFn: async ({ ms, seen, all }: { ms: Message[]; seen: boolean; all?: SeenAll }) => {
+      if (all) {
+        const p = new URLSearchParams(all.range);
+        const json = { since: p.get("since"), until: p.get("until"), sender_id: all.person || null, chat_ids: all.groups };
+        return api<void>("/watch/seen-all", { method: "PUT", json });
+      }
+      for (let i = 0; i < ms.length; i += 500) { // the server takes 500 a request
+        const items = ms.slice(i, i + 500).map((m) => ({ chat_id: m.chat_id, message_id: m.message_id }));
+        await api<void>("/watch/seen", { method: "PUT", json: { items, seen } });
+      }
+    },
     onMutate: async ({ ms, seen }) => {
       await qc.cancelQueries({ queryKey: ["watch"] });
       const keys = new Set(ms.map(msgKey));

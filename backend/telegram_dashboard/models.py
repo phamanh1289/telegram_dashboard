@@ -425,6 +425,15 @@ class WatchSeenRequest(BaseModel):
     seen: bool
 
 
+class WatchSeenAllRequest(BaseModel):
+    """Đọc hết: the day range and the page's person / group filters (empty: all)."""
+
+    since: datetime | None = None
+    until: datetime | None = None
+    sender_id: str | None = None
+    chat_ids: list[str] = Field(default=[], max_length=500)
+
+
 class RuleAdded(BaseModel):
     rule: RuleDTO
     handled: int  # existing pending tags the rule cleared (the toast's count)

@@ -239,7 +239,7 @@ def _add_routes(r: APIRouter) -> None:
     async def add_telegram(body: DocTgBody, request: Request) -> DocDTO:
         """The document of a kept message into the library: added, or the one of the same name updated."""
         s = request.app.state
-        m = await s.db.read(s.store.get_message, body.chat_id, body.message_id)
+        m = await s.db.read(s.store.kept_message, body.chat_id, body.message_id)
         if m is None or m.deleted or m.media_kind != "document":  # kept messages only, never any chat the account sees
             raise ApiError(404, "doc_tg_no_file")
         if s.bridge.state != "connected":

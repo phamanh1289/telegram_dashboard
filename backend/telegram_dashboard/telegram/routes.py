@@ -44,6 +44,7 @@ from ..models import (
     TelegramSignIn,
     TelegramSignInResult,
     WatchItem,
+    WatchSeenAllRequest,
     WatchSeenRequest,
     WeekStats,
     to_dto,
@@ -71,9 +72,9 @@ def prune_media(settings: Settings, chat_id: str | None = None) -> None:
 
 
 async def photo_file(request: Request, chat_id: str, mid: int) -> Path | None:
-    """Cached copy of a kept tag's photo, downloaded on first use (None: no photo, or offline)."""
+    """Cached photo of a kept tag or Lắng nghe message, downloaded on first use (None: no photo, or offline)."""
     s = S(request)
-    m = await s.db.read(s.store.get_message, chat_id, mid)
+    m = await s.db.read(s.store.kept_message, chat_id, mid)
     if m is None or m.media_kind != "photo":
         return None
     media = s.settings.data_dir / "media"  # pruned by prune_media
@@ -252,6 +253,13 @@ def build_router(
         s = S(request)
         refs = [(r.chat_id, int_or_404(r.message_id, "message_not_found")) for r in body.items]
         await s.db.write(s.store.watch_seen, refs, body.seen)
+
+
+    @router.put("/api/watch/seen-all", status_code=204)
+    async def watch_seen_all(body: WatchSeenAllRequest, request: Request) -> None:
+        """Đọc hết: every unread message in the range under the filters, not only the ones the page lists."""
+        s = S(request)
+        await s.db.write(s.store.watch_seen_all, body.since, body.until, body.sender_id, body.chat_ids)
 
 
     @router.get("/api/snoozed")

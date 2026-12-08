@@ -1605,6 +1605,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/watch/seen-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Watch Seen All
+         * @description Đọc hết: every unread message in the range under the filters, not only the ones the page lists.
+         */
+        put: operations["watch_seen_all_api_watch_seen_all_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/snoozed": {
         parameters: {
             query?: never;
@@ -5319,6 +5339,23 @@ export interface components {
             /** Answer Of */
             answer_of?: string | null;
         };
+        /**
+         * WatchSeenAllRequest
+         * @description Đọc hết: the day range and the page's person / group filters (empty: all).
+         */
+        WatchSeenAllRequest: {
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+            /** Sender Id */
+            sender_id?: string | null;
+            /**
+             * Chat Ids
+             * @default []
+             */
+            chat_ids: string[];
+        };
         /** WatchSeenRequest */
         WatchSeenRequest: {
             /** Items */
@@ -8328,6 +8365,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WatchSeenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    watch_seen_all_api_watch_seen_all_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchSeenAllRequest"];
             };
         };
         responses: {

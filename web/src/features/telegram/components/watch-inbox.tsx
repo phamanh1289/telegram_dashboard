@@ -16,7 +16,7 @@ import { Kbd } from "@/shared/components/ui/kbd";
 import { Segmented } from "@/shared/components/ui/segmented";
 import { type Message } from "@/shared/lib/api";
 import { msgKey, QaCodes, rulesQuery, scanLines, useListShortcuts, useScan, useTasks, useWatchSenders } from "@/features/telegram/lib/inbox";
-import { clustersOf, isReply, useSeen, useWatchRows, type WatchCluster, type WatchRow } from "@/features/telegram/lib/watch";
+import { clustersOf, isReply, pickCards, useSeen, useWatchFilter, useWatchRows, type WatchCluster, type WatchRow } from "@/features/telegram/lib/watch";
 import { RulesSection } from "@/features/telegram/components/tools-menu";
 import { useNow } from "@/shared/hooks/use-now";
 import { useRole, usesCode } from "@/shared/lib/prefs";
@@ -89,15 +89,14 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
   // Person (who wrote the card's message) and group filters, most cards first. One that empties out falls back to all.
   const people = useMemo(() => tally(found, (i) => [i.message.sender_id ?? "", i.message.sender_name ?? "?"]), [found]);
   const groups = useMemo(() => tally(found, (i) => [i.message.chat_id, i.chat_title]), [found]);
-  const [pickedPerson, setPerson] = useState(""), [pickedGroups, setGroups] = useState<string[]>([]);
-  const person = people.some(([id]) => id === pickedPerson) ? pickedPerson : "";
-  const picked = useMemo(() => pickedGroups.filter((id) => groups.some(([g]) => g === id)), [pickedGroups, groups]);
-  const shown = useMemo(() => found.filter((c) => (!person || c.head.message.sender_id === person) && (!picked.length || picked.includes(c.head.message.chat_id))), [found, person, picked]);
-  const unread = unreadIn(cards); // the badge: no search / filter
+  const { person: pickedPerson, groups: pickedGroups, setPerson, setGroups } = useWatchFilter();
+  const { person, groups: picked, cards: shown } = useMemo(() => pickCards(found, pickedPerson, pickedGroups), [found, pickedPerson, pickedGroups]);
+  const unread = unreadIn(shown); // the badge: what the filters show, so Đọc hết empties it (as the sidebar's)
   const sections = useMemo(() => sectionsOf(shown.filter((c) => c.seen === (tab === "read")), tab), [shown, tab]);
   const heads = useMemo(() => sections.flatMap((s) => s.cards), [sections]);
   const items = useMemo(() => heads.map((c) => c.head.message), [heads]);
-  // "Đọc hết": the copies only; an open tag stays until you handle it (Xong marks it read)
+  // "Đọc hết": the copies only; an open tag stays until you handle it (Xong marks it read). No search: the server marks
+  // the whole range under the filters, also what the page leaves out (useSeen `all`).
   const open = useMemo(() => (tab === "unread" ? heads.flatMap((c) => rowsOf(c).filter((r) => !r.tag && !r.seen).map((r) => r.message)) : []), [heads, tab]);
   // Đối chiếu hàng loạt: the pairs of the one group picked (a session checks one group)
   const group = picked.length === 1 ? picked[0] : "";
@@ -158,7 +157,7 @@ export function WatchInbox({ range, search, onClearSearch, replyTo, onReply, onB
         </p>
         {open.length > 0 && (
           <Hint side="bottom" text={t("Đánh dấu đã đọc mọi tin đang hiện")}>
-            <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-ok hover:bg-ok-wash @5xl:ml-0" onClick={() => seen.mutate({ ms: open, seen: true })}>
+            <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-ok hover:bg-ok-wash @5xl:ml-0" onClick={() => seen.mutate({ ms: open, seen: true, all: needle ? undefined : { range, person, groups: picked } })}>
               <CheckCheck /> {t("Đọc hết")}
             </Button>
           </Hint>

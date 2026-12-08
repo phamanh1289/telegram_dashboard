@@ -202,3 +202,38 @@ async def test_forum_topic_root_is_not_a_question(env):  # review I-7: a topic m
     topic_msg = msg(A, 2, "trong topic", sender="7", topic=1).model_copy(update={"reply_to_id": 1})
     await env.bridge.on_group(topic_msg, "Alpha")
     assert _row(env, 2) is None
+
+
+def test_watch_message_photo_opens(client, monkeypatch):
+    """A Lắng nghe message is in `watched`, not `messages`: its photo still loads (not "[Ảnh, chưa tải]")."""
+    store, bridge = client.app.state.store, client.app.state.bridge
+    client.post("/api/rules", json={"kind": "watch", "value": "44", "label": "Lan Anh PO"}, headers=H)
+    store.watch_store([("Alpha", msg(A, 9, "", sender="44").model_copy(update={"media_kind": "photo"}))])
+
+    async def download(chat_id, message_id, dest):
+        dest.write_bytes(b"jpg")
+        return True
+
+    monkeypatch.setattr(bridge, "download_photo", download)
+    r = client.get(f"/api/chats/{A}/messages/9/photo")
+    assert r.status_code == 200 and r.content == b"jpg"
+    assert client.get(f"/api/chats/{A}/messages/8/photo").status_code == 404  # neither kept nor listened to
+
+
+def test_read_all_marks_past_the_cap_and_keeps_filters(client):
+    """Đọc hết marks what the per-person cap hides too (it came back later, still unread), within the filters."""
+    store = client.app.state.store
+    for uid in ("44", "45"):
+        store.add_rule("watch", uid, uid)
+    store.watch_store([("Alpha", msg(A, i, "x", sender="44")) for i in range(1, 5)])
+    store.watch_store([("Alpha", msg(A, 9, "y", sender="45"))])
+    store.watch_store([("Alpha", msg(A, 10, "trả lời", sender="7"))], answer_of=1)  # an answer to 44's question
+
+    def seen():
+        return {m.message_id: s for _, m, s, *_ in store.list_watched(limit=100)}
+
+    later = datetime(2026, 1, 2, tzinfo=UTC).isoformat()
+    assert client.put("/api/watch/seen-all", json={"since": later}, headers=H).status_code == 204
+    assert not any(seen().values())  # out of the range: left alone
+    client.put("/api/watch/seen-all", json={"sender_id": "44", "chat_ids": [A]}, headers=H)
+    assert seen() == {1: True, 2: True, 3: True, 4: True, 10: True, 9: False}  # 45 is filtered out
