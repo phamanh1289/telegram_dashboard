@@ -82,21 +82,28 @@ def _data(r: dict, docs: dict[int, dict]) -> dict:
     return {"n": r["n"], "chat": r["title"], "from": r["sender_name"], "date": date, "text": r["text"]}
 
 
+async def kb_parts(s, text: str) -> list[dict]:
+    """Library parts (KB articles, files) matching any word of `text` (its first KB_QUERY chars), best first, cut to
+    DOC_ASK_CHARS, each with its document's name; [] when none match. Raises: callers take it as a bonus."""
+    text = text[:KB_QUERY]
+    if not text.strip():
+        return []
+    parts = await s.db.read(s.store.doc_search, text, any_word=True, limit=KB_PARTS, **scope(s, None))
+    items, _ = pack(parts, [])
+    docs = await docs_of(s, [r["doc_id"] for r in items])
+    return [_data(r, docs) for r in items]
+
+
 async def kb_for(s, chat_id: str, message_ids: list[str]) -> str:
-    """Library parts (KB articles, files) matching any word of the tagged messages, as prompt data for a PO's "Tóm tắt
-    & gợi ý" (the options to decide between); "" when none match. A bonus: a failed search drafts without it."""
+    """kb_parts of the tagged messages, as prompt data for a PO's "Tóm tắt & gợi ý" (the options to decide between);
+    "" when none match. A bonus: a failed search drafts without it."""
     try:
         msgs, _ = await s.db.read(s.store.get_messages_by_ids, chat_id, [int(i) for i in message_ids])
-        text = " ".join(m.text for m in msgs)[:KB_QUERY]
-        if not text:
-            return ""
-        parts = await s.db.read(s.store.doc_search, text, any_word=True, limit=KB_PARTS, **scope(s, None))
-        items, _ = pack(parts, [])
-        docs = await docs_of(s, [r["doc_id"] for r in items])
+        rows = await kb_parts(s, " ".join(m.text for m in msgs))
     except Exception as e:  # noqa: BLE001 - the draft still runs, from the messages alone
         log.warning("draft without KB for %s: %r", chat_id, e)
         return ""
-    return _ai.data_json([_data(r, docs) for r in items]) if items else ""
+    return _ai.data_json(rows) if rows else ""
 
 
 async def answer(s, body: DocAskBody, on_text) -> DocAnswer:

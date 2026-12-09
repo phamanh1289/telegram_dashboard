@@ -57,6 +57,7 @@ def state(tmp_path, content: str, tracked: bool = True, summary=None):
             doc_find=store.doc_find,
             doc_get=store.doc_get,
             doc_list=store.doc_list,
+            doc_search=store.doc_search,
         ),
         bridge=NS(fetch_ids=fetch_ids),
         live_reads=TelegramReads(),  # a live read goes through the shared cap
@@ -230,6 +231,23 @@ async def test_session_gets_library_docs_naming_its_ticket_and_typed_doc_refs(tm
     gone = await expand(s, f"đọc #DOC{ids[0]}", "t4")
     assert "trả key theo vai trò" not in gone and "dashboard không đọc được" in gone  # out of the sources: unread
     delete_links(s.settings, "t4")
+
+
+async def test_session_gets_library_parts_matching_the_quoted_messages(tmp_path):
+    s = state(tmp_path, "")
+    folder = tmp_path / "kb"
+    folder.mkdir()
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "docs.json").write_text(json.dumps({"folders": [str(folder)]}))
+    spec = folder / "phi.md"
+    spec.write_text("Phí thẩm định tính theo diện tích đất")
+    await s.docs.index("file", str(spec), spec.name, spec.read_text(), path=spec, size=1, updated_at=None)
+    quoted = "hỏi BE giúp\n\n<tg-ab12>\n> phí thẩm định tính sao?\n</tg-ab12>"
+    out = await expand(s, quoted, "t5")
+    assert "Kho Tài liệu" in out and "theo diện tích đất" in out and "phi.md" in out
+    assert await expand(s, "phí thẩm định", "t5") == "phí thẩm định"  # typed only, no messages: nothing searched
+    assert await link_block(s, quoted, None) == ""  # YouTrack AI: not a session
+    delete_links(s.settings, "t5")
 
 
 async def test_two_sessions_share_one_download_and_one_summary(tmp_path):
