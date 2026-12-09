@@ -231,9 +231,10 @@ PLATFORM_LABEL = {"android": "Android", "ios": "iOS", "web": "Web", "mobile": "M
                   "any": "Tất cả (Android, iOS, Web)"}  # fmt: skip
 TASK_RULES = (
     "Luật làm việc:\n"
-    "- BẮT BUỘC đọc HẾT ticket và tài liệu đính kèm (nội dung ticket, link tài liệu, file được chỉ ra; dashboard "
-    "đã tải sẵn ở cuối prompt hoặc lưu thành file) TRƯỚC khi kết luận và trước khi soạn bất kỳ câu hỏi / ý cần "
-    "confirm nào: điều ticket hay tài liệu đã trả lời thì không hỏi lại, dẫn lại chỗ đó. Ticket / link ghi "
+    "- BẮT BUỘC đọc HẾT ticket và tài liệu đính kèm (nội dung ticket, link tài liệu, file được chỉ ra, các "
+    "đoạn kho Tài liệu khớp nội dung tin; dashboard đã tải sẵn ở cuối prompt hoặc lưu thành file) TRƯỚC khi kết "
+    "luận và trước khi soạn bất kỳ câu hỏi / ý cần confirm nào: điều ticket hay tài liệu đã trả lời thì không hỏi "
+    "lại, dẫn lại chỗ đó. Ticket / link ghi "
     '"dashboard không đọc được" thì nói rõ là chưa đọc được, không đoán nội dung. "Phân tích của AI" chỉ để tham '
     "khảo, đối chiếu lại với code.\n"
     "- Dẫn chứng bằng file:dòng.\n"

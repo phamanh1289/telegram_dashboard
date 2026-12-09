@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from . import ai
 from .ai_prompts import fence
+from .docs.ask import kb_parts
 from .docs.library import SUMMARY_PROMPT
 from .docs.parts import BARE, MAX_CHARS
 
@@ -33,7 +34,7 @@ BARE_ARTICLE = re.compile(r"(?<![\w/-])([A-Z][A-Z0-9]{1,9}-A-\d{1,6})(?!\w)")  #
 DOC = re.compile(r"(?<![\w#])#DOC(\d{1,9})(?!\w)")
 # Text others wrote sits in a random tag (withAttachments, taskPrompt, autobe): a "#DOC" there is not the user's ask
 # and must not pull a local file into the session.
-_QUOTED = re.compile(r"<([\w-]+)>.*?</\1>", re.S)
+_QUOTED = re.compile(r"<([\w-]+)>(.*?)</\1>", re.S)
 RELATED = 3  # library documents naming a ticket the session reads, newest first
 MAX_LINKS = 10
 INLINE_CHARS = 8000  # longer goes to a file: KB articles run long (VA-A-134 is ~72k chars)
@@ -177,6 +178,25 @@ async def _doc(s, doc_id: int) -> str | None:
     return f"Tài liệu: {row['title'] or row['ref']}\n\n{await s.docs.text(row)}"
 
 
+async def _kb(s, text: str) -> str:
+    """The library parts (Tài liệu) matching the messages the prompt quotes (others' text, in its random tag: attached
+    messages, Đối chiếu BE's question / confirm), so a session asks BE / PO nothing a stored document already answers;
+    "" without such text or a match. A bonus: a failed search leaves it out."""
+    # ponytail: searched again on every turn quoting messages (Vòng BE relays), parts a past turn had come again
+    said = " ".join(m.group(2) for m in _QUOTED.finditer(text))
+    try:
+        rows = await kb_parts(s, said)
+    except Exception as e:  # noqa: BLE001 — the links and tickets still serve
+        log.info("library not searched: %s", type(e).__name__)
+        return ""
+    if not rows:
+        return ""
+    return (
+        "## Kho Tài liệu: đoạn khớp nội dung tin\n\n(tìm theo từ trong tin nên có thể lệch việc: chỉ dùng đoạn đúng "
+        "việc, dẫn lại tên tài liệu `doc` khi nó đã trả lời điều định hỏi)\n\n" + fence(ai.data_json(rows))
+    )
+
+
 async def _related(s, ticket: str, have: set) -> list:
     """Up to RELATED library documents naming `ticket` that the list does not hold yet (`have`: (kind, ref)), newest
     first: a KB article as its link (read fresh when YouTrack has a newer one), a file as "#DOC<id>"."""
@@ -248,7 +268,8 @@ async def link_block(
     if tickets:
         found += [(m.group(0), "doc", ("", int(m.group(1)))) for m in DOC.finditer(_QUOTED.sub("", text))]
         found += await _bare(s.yt, text, {g[1].upper() for _, k, g in found if k in ("issue", "yt")})
-    if not found:
+    kb = await _kb(s, text) if tickets else ""
+    if not found and not kb:
         return ""
     d = links_dir(s.settings, task_id) if task_id else None
     if d:
@@ -300,14 +321,12 @@ async def link_block(
             except OSError as e:  # disk full, no permission: the start of it, inline
                 log.warning("link %s not saved: %s", url, type(e).__name__)
                 body = body[:INLINE_CHARS] + "\n\n(… bị cắt: dashboard không lưu được bản đầy đủ)"
-        parts.append(
-            f"## {url}\n\n{fence(body)}"
-            if body
-            else f"## {url}\n\n(dashboard không đọc được link này)"
-        )
+        parts.append(f"## {url}\n\n{fence(body)}" if body else f"## {url}\n\n(dashboard không đọc được link này)")
     for (i, _), out in zip(jobs, await asyncio.gather(*(j for _, j in jobs)), strict=True):
         if out:  # written from the link: just as untrusted
             parts[i] += f"\n\nTóm tắt (AI tạo từ nội dung link, có thể sót số liệu / chi tiết):\n{fence(out)}"
+    if kb:
+        parts.append(kb)
     # its start is how the feed cuts it off a turn's prompt (LINKS in web/src/features/telegram/lib/attach.ts)
     head = f"Nội dung các link (dashboard đã tải sẵn, không cần mở lại). {UNTRUSTED}"
     return f"\n\n---\n{head}\n\n" + "\n\n".join(parts)
