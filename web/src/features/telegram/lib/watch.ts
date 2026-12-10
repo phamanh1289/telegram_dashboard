@@ -37,7 +37,17 @@ export function useWatchRows(range: string, codes: ReadonlyMap<string, string>) 
       return p ? { ...i, message: p.message, seen: false, tag: true } : { ...i, tag: false };
     });
     for (const p of tags.values()) out.push({ chat_title: p.chat_title, message: p.message, seen: false, edited: false, answer_of: null, tag: true });
-    return out.filter((i) => !i.message.deleted && !sent?.[msgKey(i.message)]?.length && !inQaPage(codes, i.message))
+    // Sent to an AI session / Đối chiếu BE: its whole thread is handled there (Đối chiếu cites only the question and the
+    // last answers), until someone writes in it after the newest such session started.
+    const thread = (i: WatchRow) => `${i.message.chat_id}:${i.answer_of ?? i.message.message_id}`;
+    const stamp = (d: string) => new Date(d).toISOString().replace(/\D/g, "").slice(0, 14); // as a task id's yyyymmddHHMMSS
+    const handled = new Map<string, string>(); // thread → when its newest session started
+    for (const i of out) {
+      const at = sent?.[msgKey(i.message)]?.[0]?.replace(/\D/g, "").slice(0, 14); // newest first
+      if (at && at > (handled.get(thread(i)) ?? "")) handled.set(thread(i), at);
+    }
+    for (const i of out) if (handled.has(thread(i)) && stamp(i.message.date) > handled.get(thread(i))!) handled.delete(thread(i));
+    return out.filter((i) => !i.message.deleted && !handled.has(thread(i)) && !inQaPage(codes, i.message))
       .sort((a, b) => Date.parse(b.message.date) - Date.parse(a.message.date));
   }, [q.data, pending, po, codes, sent]);
   return { q, rows };
