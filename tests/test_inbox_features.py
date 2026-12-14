@@ -231,9 +231,9 @@ def test_task_result_shows_next_to_its_tag(client, settings):
     assert ask_to() is None
     store.add_task_refs("t2", [(A, 98, ""), (A, 99, "")])
     store.add_task_refs("t2", [(A, 7, ""), (A, 8, "")], ask=False)
-    assert ask_to() == {"chat_id": A, "message_id": "99", "qa": ""}
-    store.add_task_refs("t2", [(A, 7, "#QA5")])  # attached by hand later: now a target (the newest row), code filled
-    assert ask_to() == {"chat_id": A, "message_id": "7", "qa": "#QA5"}
+    assert ask_to() == {"chat_id": A, "message_id": "99"}
+    store.add_task_refs("t2", [(A, 7, "#QA5")])  # attached by hand later: now a target (the newest row)
+    assert ask_to() == {"chat_id": A, "message_id": "7"}
     store.delete_task("t2")
     client.put("/api/tasks/t1/handled", json={"handled": False, "react": False}, headers=H)
     assert not store.get_message(A, 5).handled

@@ -143,7 +143,7 @@ class Tasks:
                 f"SELECT t.*, c.title AS chat_title, m.sender_name, m.text AS message_text, {_TASK_DONE} AS handled, "
                 # where its asks go: a reply to the message last attached (ponytail: rowid order, a re-attach keeps
                 # its old place; an `at` column if that matters)
-                "(SELECT json_object('chat_id', r.chat_id, 'message_id', CAST(r.message_id AS TEXT), 'qa', r.qa) "
+                "(SELECT json_object('chat_id', r.chat_id, 'message_id', CAST(r.message_id AS TEXT)) "
                 "FROM task_refs r WHERE r.task_id=t.id AND r.ask=1 ORDER BY r.rowid DESC LIMIT 1) AS ask_to "
                 "FROM tasks t LEFT JOIN chats c ON c.chat_id=t.chat_id "
                 "LEFT JOIN messages m ON m.chat_id=t.chat_id AND m.message_id=t.message_id "
