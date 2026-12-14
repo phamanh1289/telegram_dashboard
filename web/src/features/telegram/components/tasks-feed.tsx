@@ -189,9 +189,9 @@ export const EventItem = memo(function EventItem({ ev, took, tools, latest = tru
 });
 
 /** Where an ask goes: `reply`, a reply to the message last attached to the session (its group, even another one);
- *  else a new message in the session's group (the tagged message's topic). `qa`: add a #QA line when it tags someone
- *  (not when the reply already sits in a Q&A thread: it joins that one). */
-type AskTo = { taskId: string; chatId: string; messageId: string; reply: boolean; qa: boolean };
+ *  else a new message in the session's group (the tagged message's topic). Either way a #QA_<role>_… line when it tags
+ *  someone: each round of asks is its own Q&A thread, even posted as a reply inside an earlier one. */
+type AskTo = { taskId: string; chatId: string; messageId: string; reply: boolean };
 const AskTarget = createContext<AskTo | null>(null);
 
 /** The same ask in the same session always gets the same request ID: the outbox then says, on any later visit,
@@ -223,13 +223,13 @@ function PostAsk({ text, role }: { text: string; role: AskRole | null }) {
       request_id: rid.data!, chat_id: at.chatId, reply_to_message_id: at.messageId, text,
       retry_unknown: status === "unknown", // the user saw "không rõ" and chose to send again
       quote: at.reply,
-      qa: at.qa, // tags someone: a #QA line, so the Q&A tab follows the answer
+      qa: true, // tags someone: a #QA line, so the Q&A tab follows the answer
       qa_role: role, // asked to BE / PO / QC (its label in the answer): "#QA_BE_…"
     } }),
     onSuccess: (r) => {
       qc.setQueryData(key, r);
       if (r.status === "failed") return void toast({ text: SEND_ERRORS[r.error_code ?? ""] ?? tNow("Gửi thất bại.") });
-      if (at.qa) rememberQaGroup(at.chatId); // the Q&A tab follows this group's answers
+      rememberQaGroup(at.chatId); // the Q&A tab follows this group's answers
       toast({ text: r.status === "sent" ? tNow("Đã gửi vào nhóm") : r.status === "unknown"
         ? sendLostText() : tNow("Đang gửi vào nhóm…") });
     },
@@ -298,10 +298,10 @@ const ticketChip = (id: string) => <TicketChip id={id} />;
 export function SessionAsks({ t, children }: { t: Pick<Task, "id" | "chat_id" | "message_id" | "ask_to">; children: ReactNode }) {
   // Stable per session row, so the memoised answers don't re-render on every poll.
   const { id, chat_id, message_id } = t;
-  const [toChat, toMsg, inQa] = [t.ask_to?.chat_id, t.ask_to?.message_id, !!t.ask_to?.qa];
-  const target = useMemo<AskTo | null>(() => toChat && toMsg ? { taskId: id, chatId: toChat, messageId: toMsg, reply: true, qa: !inQa }
-    : chat_id && message_id ? { taskId: id, chatId: chat_id, messageId: message_id, reply: false, qa: true } : null,
-  [id, chat_id, message_id, toChat, toMsg, inQa]);
+  const [toChat, toMsg] = [t.ask_to?.chat_id, t.ask_to?.message_id];
+  const target = useMemo<AskTo | null>(() => toChat && toMsg ? { taskId: id, chatId: toChat, messageId: toMsg, reply: true }
+    : chat_id && message_id ? { taskId: id, chatId: chat_id, messageId: message_id, reply: false } : null,
+  [id, chat_id, message_id, toChat, toMsg]);
   return (
     <AskTag value={sessionId(t)}>
       <AskTarget value={target}>

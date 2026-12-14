@@ -3183,11 +3183,6 @@ export interface components {
             chat_id: string;
             /** Message Id */
             message_id: string;
-            /**
-             * Qa
-             * @default
-             */
-            qa: string;
         };
         /** BeReplies */
         BeReplies: {

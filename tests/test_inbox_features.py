@@ -231,9 +231,9 @@ def test_task_result_shows_next_to_its_tag(client, settings):
     assert ask_to() is None
     store.add_task_refs("t2", [(A, 98, ""), (A, 99, "")])
     store.add_task_refs("t2", [(A, 7, ""), (A, 8, "")], ask=False)
-    assert ask_to() == {"chat_id": A, "message_id": "99", "qa": ""}
-    store.add_task_refs("t2", [(A, 7, "#QA5")])  # attached by hand later: now a target (the newest row), code filled
-    assert ask_to() == {"chat_id": A, "message_id": "7", "qa": "#QA5"}
+    assert ask_to() == {"chat_id": A, "message_id": "99"}
+    store.add_task_refs("t2", [(A, 7, "#QA5")])  # attached by hand later: now a target (the newest row)
+    assert ask_to() == {"chat_id": A, "message_id": "7"}
     store.delete_task("t2")
     client.put("/api/tasks/t1/handled", json={"handled": False, "react": False}, headers=H)
     assert not store.get_message(A, 5).handled
@@ -350,6 +350,23 @@ def _reaction_flow(client):
     client.put(f"/api/chats/{A}/messages/3/handled", json={"handled": True}, headers=H)  # mine: no reaction
     client.put(url, json={"handled": False}, headers=H)  # sent after it, in order
     assert reactions(3) == [(A, 1, "👍"), (A, 1, None), (A, 1, None)]
+    from telegram_dashboard.telegram.bridge import SendRejected
+
+    real, calls = fake.send_reaction, []
+
+    async def flooded(chat_id, message_id, emoji):
+        calls.append(message_id)
+        if len(calls) == 1:  # a short flood wait: sat out, then the same message again (not dropped)
+            raise SendRejected("retry_after", 1)
+        await real(chat_id, message_id, emoji)
+
+    fake.send_reaction = flooded
+    client.put(url, json={"handled": True}, headers=H)
+    for _ in range(100):  # past the 1 s wait
+        if len(fake.reactions) >= 4:
+            break
+        time.sleep(0.03)
+    assert fake.reactions[3:] == [(A, 1, "👍")] and calls == [1, 1]
 
 
 async def test_reaction_never_replaces_or_removes_the_users_own():
@@ -653,6 +670,12 @@ def test_deep_thinking_runs_as_a_read_only_agent_session(tmp_path):
         store.apply_message(msg(A, 993, "@me tin khác"))
         assert sorted(store.mark_task_refs("x-0000d2", True, "quiet")[A]) == [995, 996]
         assert not store.get_message(A, 993).handled
+        assert sorted(store.mark_task_refs("x-0000d2", False, "quiet")[A]) == [995, 996]
+        # an answer the next ask (or my reply) already closed without the reaction: Done with it still reacts there
+        store.set_handled(A, 996, True, "dashboard")
+        assert sorted(store.mark_task_refs("x-0000d2", True, "me")[A]) == [995, 996]
+        assert store.get_message(A, 996).handled_by == "dashboard"  # why it was done stays
+        assert store.mark_task_refs("x-0000d2", True, "quiet") == {}  # Shift+Xong: nothing to react on
         assert sorted(store.mark_task_refs("x-0000d2", False, "quiet")[A]) == [995, 996]
         # Xong on the Q&A page moves the thread's kept tags the same way (the asker's message the Q&A answered too)
         store.apply_message(msg(A, 980, "@me staging đâu?"))

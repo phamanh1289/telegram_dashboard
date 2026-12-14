@@ -454,7 +454,6 @@ class AskTo(BaseModel):
 
     chat_id: str
     message_id: str
-    qa: str = ""  # "#QA…" of the thread it sits in: the reply joins it, no new code
 
 
 class TaskQueued(BaseModel):

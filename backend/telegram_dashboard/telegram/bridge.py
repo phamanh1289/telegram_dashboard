@@ -22,6 +22,7 @@ log = logging.getLogger("telegram_dashboard.telegram")
 
 SEND_TIMEOUT = 30.0
 RETRY_DELAY = 5.0
+REACT_WAIT_MAX = 60  # s of flood waits a batch of reactions sits out (a session's Done: its tag and every Q&A answer)
 WATCH_INTERVAL = 20.0
 BACKFILL_DAYS = 14  # look-back for tags on connect; a fresh sign-in picks its own (scan_from, 1..BACKFILL_MAX days)
 BACKFILL_MAX = 30
@@ -469,17 +470,24 @@ class TelegramBridge:
             mine = [m.message_id for m in (await self.db.read(self.store.get_messages_by_ids, chat_id, message_ids))[0]
                     if m.outgoing]  # our own messages never get the Done reaction (nor its removal)
             message_ids = [mid for mid in message_ids if mid not in mine]
-            for n, mid in enumerate(message_ids):
+            n, budget = 0, REACT_WAIT_MAX
+            while n < len(message_ids):
+                mid = message_ids[n]
                 try:
                     await asyncio.wait_for(t.send_reaction(chat_id, mid, emoji), SEND_TIMEOUT)
-                except SendRejected as e:  # flood wait: every further call would fail too
-                    left = len(message_ids) - n
-                    log.warning("reactions stopped (chat %s): flood wait %ss, %d of %d not sent",
-                                chat_id, e.retry_after, left, len(message_ids))  # fmt: skip
-                    return
+                except SendRejected as e:  # flood wait: every further call would fail too until it passes
+                    wait = e.retry_after or 1
+                    if wait > budget:
+                        log.warning("reactions stopped (chat %s): flood wait %ss, %d of %d not sent",
+                                    chat_id, wait, len(message_ids) - n, len(message_ids))  # fmt: skip
+                        return
+                    budget -= wait
+                    await asyncio.sleep(wait)
+                    continue  # the same message again
                 except Exception as e:
                     log.warning("reaction not sent (chat %s, message %s): %s", chat_id, mid,
                                 type(e).__name__)  # fmt: skip
+                n += 1
 
     async def on_deleted(self, chat_id: str | None, message_ids: list[int]) -> None:
         try:

@@ -126,7 +126,7 @@
         "at": "css:[aria-label=\"Danh sách phiên\"] li > button"
       },
       {
-        "t": "Hover or click the ⋯ button at the right of the session header to open the menu: Done, Done without reaction (or Reopen), Use as reply draft, Open group, Delete session (asks to confirm).",
+        "t": "Hover or click the ⋯ button at the right of the session header to open the menu: Done, Done without reaction (or Reopen), Use as reply draft, Open group, Delete session (asks to confirm). Done drops a reaction on the tag and on every BE / PO answer to the session's Q&A asks, including ones already moved to Done when the session asked again under them.",
         "at": "css:[aria-label=\"Thao tác phiên\"]"
       },
       "In the message box: model and effort just for the session (applies from the next turn), the Stop button while the AI runs.",

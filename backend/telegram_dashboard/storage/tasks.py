@@ -143,7 +143,7 @@ class Tasks:
                 f"SELECT t.*, c.title AS chat_title, m.sender_name, m.text AS message_text, {_TASK_DONE} AS handled, "
                 # where its asks go: a reply to the message last attached (ponytail: rowid order, a re-attach keeps
                 # its old place; an `at` column if that matters)
-                "(SELECT json_object('chat_id', r.chat_id, 'message_id', CAST(r.message_id AS TEXT), 'qa', r.qa) "
+                "(SELECT json_object('chat_id', r.chat_id, 'message_id', CAST(r.message_id AS TEXT)) "
                 "FROM task_refs r WHERE r.task_id=t.id AND r.ask=1 ORDER BY r.rowid DESC LIMIT 1) AS ask_to "
                 "FROM tasks t LEFT JOIN chats c ON c.chat_id=t.chat_id "
                 "LEFT JOIN messages m ON m.chat_id=t.chat_id AND m.message_id=t.message_id "
@@ -256,12 +256,16 @@ class Tasks:
 
     def mark_task_refs(self, task_id: str, handled: bool, by: str) -> dict[str, list[int]]:
         """Done / reopen every kept message attached to the session, and the kept tags answering it (under its asks
-        and its Q&A questions); the ones that flipped, per chat."""
+        and its Q&A questions); the ones that flipped, per chat. Done with the reaction (`by` me) also returns the ones
+        already closed without it (a reply or the next ask under a BE / PO answer), so every answer gets it."""
         out: dict[str, list[int]] = {}
+        quiet = "SELECT 1 FROM messages WHERE chat_id=? AND message_id=? AND handled=1 AND handled_by<>'me'"
         with self._conn(write=True) as c:
             refs = c.execute("SELECT chat_id, message_id FROM task_refs WHERE task_id=?", (task_id,)).fetchall()
             for cid, mid in dict.fromkeys([tuple(r) for r in refs] + _session_answers(c, task_id)):
-                if self._mark(c, cid, mid, handled, by):
+                if self._mark(c, cid, mid, handled, by) or (
+                    handled and by == "me" and c.execute(quiet, (cid, mid)).fetchone()
+                ):
                     out.setdefault(cid, []).append(mid)
         return out
 
