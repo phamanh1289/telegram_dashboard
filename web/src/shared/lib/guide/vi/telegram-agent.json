@@ -126,7 +126,7 @@
         "at": "css:[aria-label=\"Danh sách phiên\"] li > button"
       },
       {
-        "t": "Rê chuột hoặc bấm nút ⋯ ở góc phải thanh đầu phiên để mở menu: Done, Done không reaction (hoặc Mở lại), Dùng làm nháp trả lời, Mở nhóm, Xóa phiên (hỏi xác nhận).",
+        "t": "Rê chuột hoặc bấm nút ⋯ ở góc phải thanh đầu phiên để mở menu: Done, Done không reaction (hoặc Mở lại), Dùng làm nháp trả lời, Mở nhóm, Xóa phiên (hỏi xác nhận). Done thả reaction lên tin tag và mọi tin BE / PO trả lời các câu hỏi Q&A của phiên, kể cả tin đã sang Đã xử lý khi phiên hỏi tiếp dưới nó.",
         "at": "css:[aria-label=\"Thao tác phiên\"]"
       },
       "Trong ô nhắn: model và effort riêng cho phiên (áp dụng từ lượt nhắn tiếp), nút Dừng khi AI đang chạy.",

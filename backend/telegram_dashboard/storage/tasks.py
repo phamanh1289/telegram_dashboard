@@ -256,12 +256,16 @@ class Tasks:
 
     def mark_task_refs(self, task_id: str, handled: bool, by: str) -> dict[str, list[int]]:
         """Done / reopen every kept message attached to the session, and the kept tags answering it (under its asks
-        and its Q&A questions); the ones that flipped, per chat."""
+        and its Q&A questions); the ones that flipped, per chat. Done with the reaction (`by` me) also returns the ones
+        already closed without it (a reply or the next ask under a BE / PO answer), so every answer gets it."""
         out: dict[str, list[int]] = {}
+        quiet = "SELECT 1 FROM messages WHERE chat_id=? AND message_id=? AND handled=1 AND handled_by<>'me'"
         with self._conn(write=True) as c:
             refs = c.execute("SELECT chat_id, message_id FROM task_refs WHERE task_id=?", (task_id,)).fetchall()
             for cid, mid in dict.fromkeys([tuple(r) for r in refs] + _session_answers(c, task_id)):
-                if self._mark(c, cid, mid, handled, by):
+                if self._mark(c, cid, mid, handled, by) or (
+                    handled and by == "me" and c.execute(quiet, (cid, mid)).fetchone()
+                ):
                     out.setdefault(cid, []).append(mid)
         return out
 
