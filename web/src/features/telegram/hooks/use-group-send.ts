@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { SEND_ERRORS, sendLost, sendLostText } from "@/features/telegram/lib/send";
 import { api, errorText, type Outbox, type QaPosted } from "@/shared/lib/api";
@@ -21,6 +21,7 @@ type Req = { text: string; id: string; got: string[] };
  *  `text`: what the state is about (the caller shows "sent" only while its box still reads that). `lost`: the groups
  *  whose send has no known outcome. */
 export function useGroupSend(chatIds: string[], replyTo?: string) {
+  const qc = useQueryClient();
   const [req, setReq] = useState<Req | null>(null);
   const [state, setState] = useState<GroupSent>("idle");
   const [lost, setLost] = useState<string[]>([]);
@@ -72,6 +73,8 @@ export function useGroupSend(chatIds: string[], replyTo?: string) {
       setState(lost ? "unknown" : "idle");
       toast({ text: lost ? sendLostText() : errorText(e, SEND_ERRORS, t("Gửi thất bại.")) });
     },
+    // the groups' Q&A lists show the new thread / answer now, not at their next poll
+    onSettled: () => { for (const c of chatIds) void qc.invalidateQueries({ queryKey: ["qa", c] }); },
   });
   // the user saw "chưa rõ" (here, or as the queued send settled) and sends the same text again: the same request
   return { send: (text: string) => post.mutate({ text, retry: live === "unknown" && req?.text === text }), busy: post.isPending || live === "queued", state: live, text: req?.text ?? "",

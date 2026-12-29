@@ -237,6 +237,8 @@ function PostAsk({ text, role }: { text: string; role: AskRole | null }) {
       void qc.invalidateQueries({ queryKey: key });
       toast({ text: sendLost(e, status === "unknown") ? sendLostText() : errorText(e, SEND_ERRORS, tNow("Gửi thất bại.")) });
     },
+    // its new #QA thread shows on the answer now, not at the next poll (also when the result is unknown: it may be there)
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ["qa", at.chatId] }); },
   });
   const sent = status === "sent";
   // Sent: its Q&A thread from the group's 7-day list, the very query (key) the inbox polls for the groups you asked
