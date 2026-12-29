@@ -76,3 +76,30 @@ test("a session's sent ask: ✓ while unanswered, ✓✓ once answered, a click 
   await btn.click();
   await expect(page.locator('button[data-qa="#QA_BE_5"]')).toHaveAttribute("aria-current", "true");
 });
+
+test("posting an ask shows its Q&A code on the answer at once, not after the next poll", async ({ page }) => {
+  let sent: { qa: boolean; qa_role: string } | null = null;
+  await page.route(/\/api\/tasks(\?|$)/, async (r) => {
+    const tasks: { id: string }[] = await (await r.fetch()).json();
+    await r.fulfill({ json: tasks.map((t) => (t.id === TASK ? { ...t, chat_id: A, message_id: "111" } : t)) });
+  });
+  await page.route(new RegExp(`/api/tasks/${TASK}/events`), (r) => r.fulfill({ json: {
+    items: [{ kind: "result", text: "**Cần hỏi lại**\n\n**BE:**\n> @minh_be\n> 1. API login trả gì?\n\n**Trạng thái**\n- `chờ trả lời`\n- Chờ BE confirm" }],
+    next: 1, total: 1, running: false } }));
+  await page.route(/\/api\/outbox\//, (r) => r.fulfill({ status: 404, json: { error: { code: "not_found" } } }));
+  await page.route("**/api/messages/reply", (r) => {
+    const body = r.request().postDataJSON();
+    sent = body;
+    return r.fulfill({ json: { request_id: body.request_id, code: null, chat_id: A, reply_to_message_id: "111", status: "sent", message_id: "40" } });
+  });
+  const ask = msg("40", "@minh_be\n1. API login trả gì?\n\n#REF-e2e001\n#QA_BE_5", "me", null, 0);
+  await page.route(/\/api\/qa\?/, (r) => r.fulfill({ json: { items: sent ? [item("#QA_BE_5", ask, [])] : [], truncated: false } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const read = page.waitForResponse(/\/api\/qa\?/); // the list is read (empty) before the click
+  await page.goto(`/?task=${TASK}`);
+  await read;
+
+  await page.getByRole("button", { name: "Gửi ý này vào nhóm" }).click();
+  await expect(page.getByRole("region", { name: "Trạng thái" }).getByRole("button", { name: "Mở Q&A #QA_BE_5" })).toBeVisible();
+  expect(sent).toEqual(expect.objectContaining({ qa: true, qa_role: "BE" }));
+});

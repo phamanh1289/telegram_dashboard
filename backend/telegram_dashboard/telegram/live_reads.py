@@ -98,8 +98,11 @@ class TelegramReads:
         older threads are then missing, which the Q&A page says instead of showing "none"."""
         async def read():
             async with self.live:
-                until = datetime.now(UTC)
-                msgs = await bridge.fetch_range(chat_id, until - timedelta(days=days), until, QA_SCAN + 1)
+                now = datetime.now(UTC)
+                # Telegram's end date is exclusive, in whole seconds: up to "now" would miss a message sent just now
+                msgs = await bridge.fetch_range(
+                    chat_id, now - timedelta(days=days), now + timedelta(minutes=1), QA_SCAN + 1
+                )
                 if cut := len(msgs) > QA_SCAN:
                     msgs = msgs[-QA_SCAN:]
                 older = {m.reply_to_id for m in msgs if m.reply_to_id and names_code(m.text)}

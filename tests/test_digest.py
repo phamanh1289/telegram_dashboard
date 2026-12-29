@@ -9,7 +9,7 @@ from telegram_dashboard.ai import AiService
 from telegram_dashboard.app import create_app
 from telegram_dashboard.config import Settings
 from telegram_dashboard.errors import ApiError
-from telegram_dashboard.models import GroupInfo, StoredMessage
+from telegram_dashboard.models import GroupInfo, SentMessage, StoredMessage
 from telegram_dashboard.telegram.digest import DigestService, _people, parse_result
 from telegram_dashboard.telegram.models_digest import DigestRequest
 
@@ -615,6 +615,31 @@ def test_qa_threads_and_post(settings):
         assert fake.send_calls[-1]["text"] == "ok nhé" and fake.send_calls[-1]["reply_to"] == 4
         r = c.post("/api/qa", json={"chat_id": A, "text": "ok", "reply_to": "6", "start": True}).json()
         assert r["code"] is None and not r["joined"] and fake.send_calls[-1]["text"] == "ok"  # untagged: plain
+
+
+def test_a_session_ask_is_in_the_qa_list_right_after_it_is_sent(settings):
+    """AI Agent's "Gửi ý này vào nhóm": the Q&A list read just before it (kept a while) must not hide the new thread."""
+    fake = FakeTransport()
+
+    async def deliver(call):  # Telegram stamps whole seconds; here its clock runs a little ahead of ours
+        m = StoredMessage(chat_id=A, message_id=50, sender_id="1", text=call["text"], outgoing=True,
+                          date=datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1))  # fmt: skip
+        fake.history.setdefault(A, []).append(m)
+        return SentMessage(message_id=50)
+
+    fake.send_impl = deliver
+    app = create_app(settings, transport=fake)
+    with TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN}) as c:
+        app.state.store.set_tracking(A, True, title="Orders", kind="supergroup")
+        app.state.bridge.state = "connected"
+        assert c.get("/api/qa", params={"chat_id": A}).json()["items"] == []
+        r = c.post("/api/messages/reply", json={
+            "request_id": "6f1c2b0e-8a4d-4f7e-9b1a-2c3d4e5f6a7b", "chat_id": A, "reply_to_message_id": "5",
+            "text": "@minh_be lên dev khi nào?\n\n#REF-616624", "quote": False,
+            "qa": True, "qa_role": "BE"})  # fmt: skip
+        assert r.json()["status"] == "sent"
+        items = c.get("/api/qa", params={"chat_id": A}).json()["items"]
+        assert [i["question"]["message_id"] for i in items] == ["50"] and items[0]["code"].startswith("#QA_BE_")
 
 
 def test_qa_summary_reads_the_thread_and_builds_on_the_accepted_answer(settings, monkeypatch):

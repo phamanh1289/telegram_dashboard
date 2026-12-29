@@ -202,7 +202,10 @@ def build_router(
 
     @router.post("/api/messages/reply", responses={202: {"model": OutboxDTO}})
     async def reply(body: ReplyRequest, request: Request, response: Response) -> OutboxDTO:
-        rec = await S(request).bridge.submit_reply(body)
+        try:
+            rec = await S(request).bridge.submit_reply(body)
+        finally:  # also when the result is unknown: the Q&A list read next shows the ask / answer if it landed
+            live_reads.invalidate_qa(body.chat_id)
         if rec.status == "failed":
             code = rec.error_code or "send_failed"
             raise ApiError(FAILED_STATUS.get(code, 502), code, retry_after=rec.retry_after)
